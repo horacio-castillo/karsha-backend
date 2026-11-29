@@ -17,7 +17,8 @@ public record CanvasEl(
     double ImgZoom = 1, double ImgX = 50, double ImgY = 50, string? ImgFit = null, string? Lada = null, string? Gid = null, bool Overlap = false,
     double Bw = 0, string? Bc = null, double Blur = 0, string? Fill2 = null);
 
-public record CanvasDoc(double Height, string Bg, string? BgImage, List<CanvasEl> Els, string? Bg2 = null, double Angle = 180, string? CartMsg = null);
+/// <summary>Width: 390 (celular, alto libre) o 1280 (pantalla de TV 16:9, alto fijo de 720).</summary>
+public record CanvasDoc(double Height, string Bg, string? BgImage, List<CanvasEl> Els, string? Bg2 = null, double Angle = 180, string? CartMsg = null, double Width = 390);
 
 /// <summary>Código de la plantilla interna que usan todas las tarjetas de lienzo.</summary>
 public static class CanvasTemplate
@@ -28,6 +29,9 @@ public static class CanvasTemplate
 public static partial class CanvasRules
 {
     public const double Width = 390;
+    /// <summary>Lienzo para pantallas (menú en TV): 1280×720, siempre 16:9.</summary>
+    public const double TvWidth = 1280, TvHeight = 720;
+    public static bool IsTv(CanvasDoc d) => d.Width >= TvWidth;
     public const int MaxElements = 250;
     public static readonly string[] Types = ["text", "image", "button", "shape", "icon"];
     public static readonly string[] Shadows = ["soft", "strong", "glow"];
@@ -106,6 +110,8 @@ public static partial class CanvasRules
     public static CanvasDoc Sanitize(CanvasDoc? d)
     {
         if (d is null) return new CanvasDoc(780, "#ffffff", null, [], null, 180);
+        var tv = d.Width >= TvWidth;
+        var maxX = tv ? TvWidth + 400 : 800;
         var els = new List<CanvasEl>();
         foreach (var e in (d.Els ?? []).Take(MaxElements))
         {
@@ -114,9 +120,9 @@ public static partial class CanvasRules
             var id = new string((e.Id ?? "").Where(char.IsAsciiLetterOrDigit).Take(24).ToArray());
             els.Add(new CanvasEl(
                 id.Length > 0 ? id : Guid.NewGuid().ToString("N")[..8], e.Type,
-                Clamp(e.X, -400, 800), Clamp(e.Y, -400, 4000), Clamp(e.W, 4, 1200), Clamp(e.H, 4, 2400), Clamp(e.Rot, -360, 360),
+                Clamp(e.X, -400, maxX), Clamp(e.Y, -400, 4000), Clamp(e.W, 4, tv ? 2000 : 1200), Clamp(e.H, 4, 2400), Clamp(e.Rot, -360, 360),
                 Cut(e.Text, 600), Img(e.Src), Kinds.Contains(e.Kind ?? "") ? e.Kind : null, Cut(e.Value, 200),
-                Color(e.Color), Color(e.Fill), Clamp(e.Size, 6, 200), (int)Clamp(Math.Round(e.Weight / 100.0) * 100, 100, 900),
+                Color(e.Color), Color(e.Fill), Clamp(e.Size, 6, tv ? 400 : 200), (int)Clamp(Math.Round(e.Weight / 100.0) * 100, 100, 900),
                 e.Align is "center" or "right" ? e.Align : "left",
                 e.Font is not null && Fonts.ContainsKey(e.Font) ? e.Font : null,
                 Clamp(e.Radius, 0, 600), Clamp(e.Opacity, 0, 1), e.Italic, e.Shape == "circle" ? "circle" : "rect",
@@ -135,7 +141,7 @@ public static partial class CanvasRules
                 e.Type is "shape" or "button" or "text" ? Color(e.Fill2) : null));
         }
         var bg2 = Color(d.Bg2);
-        return new CanvasDoc(Clamp(d.Height, 300, 2400), Color(d.Bg) ?? "#ffffff", Img(d.BgImage), els, bg2 == "transparent" ? null : bg2, Clamp(d.Angle, 0, 360), string.IsNullOrWhiteSpace(d.CartMsg) ? null : Cut(d.CartMsg, 400));
+        return new CanvasDoc(tv ? TvHeight : Clamp(d.Height, 300, 2400), Color(d.Bg) ?? "#ffffff", Img(d.BgImage), els, bg2 == "transparent" ? null : bg2, Clamp(d.Angle, 0, 360), string.IsNullOrWhiteSpace(d.CartMsg) ? null : Cut(d.CartMsg, 400), tv ? TvWidth : Width);
     }
 
     private static string Paint(string fill, string? fill2) => fill2 is not null && fill != "transparent" ? $"linear-gradient(135deg,{fill},{fill2})" : fill;
@@ -166,17 +172,24 @@ public static partial class CanvasRules
         doc = Sanitize(doc);
         string Asset(string src) => src.StartsWith("/", StringComparison.Ordinal) ? assetBase.TrimEnd('/') + src : src;
         var h = doc.Height;
+        var Width = doc.Width; // 390 en celular, 1280 en pantalla
+        var tv = IsTv(doc);
         var fonts = doc.Els.Where(e => e.Font is not null).Select(e => Fonts[e.Font!]).Distinct().ToList();
         var css = new StringBuilder();
         if (fonts.Count > 0) css.Append($"@import url('https://fonts.googleapis.com/css2?{string.Join('&', fonts.Select(f => "family=" + f))}&display=swap');");
         css.Append($"*{{box-sizing:border-box}}html,body{{margin:0}}body{{background:{doc.Bg};display:flex;justify-content:center;font-family:system-ui,sans-serif}}");
-        css.Append(".cv{position:relative;width:100%;max-width:440px;overflow:hidden;container-type:inline-size;");
+        // En pantalla el lienzo llena la TV sin deformarse (16:9) y queda centrado sobre negro.
+        if (tv) css.Append($"body{{min-height:100vh;align-items:center;background:#000;overflow:hidden}}.cv{{position:relative;width:min(100vw,calc(100vh * {N(Width)} / {N(h)}));overflow:hidden;container-type:inline-size;");
+        else css.Append(".cv{position:relative;width:100%;max-width:440px;overflow:hidden;container-type:inline-size;");
         var bgBase = doc.Bg2 is { } b2 ? $"linear-gradient({N(doc.Angle)}deg,{doc.Bg},{b2})" : doc.Bg;
-        css.Append($"aspect-ratio:{N(Width)}/{N(h)};background:{bgBase}");
-        if (doc.BgImage is { } bg) css.Append($",url('{Asset(bg)}') center/cover no-repeat");
+        // La imagen de fondo va encima del color: en CSS el color solo puede ser la última capa
+        // (con «#fff,url(...)» el navegador descartaba todo el fondo).
+        css.Append($"aspect-ratio:{N(Width)}/{N(h)};background:");
+        if (doc.BgImage is { } bg) css.Append($"url('{Asset(bg)}') center/cover no-repeat,");
+        css.Append(bgBase);
         css.Append("}.cv .e{position:absolute;margin:0;line-height:1.2;overflow-wrap:anywhere}.cv img.e{object-fit:cover}");
         // En computadora la tarjeta se ve como en el celular, centrada y como una pieza: no se estira a lo ancho ni se agiganta.
-        css.Append("@media(min-width:900px){body{padding:32px 0;align-items:flex-start;background-image:linear-gradient(rgba(0,0,0,.07),rgba(0,0,0,.07))}.cv{max-width:460px;border-radius:24px;box-shadow:0 18px 50px rgba(0,0,0,.18)}}");
+        if (!tv) css.Append("@media(min-width:900px){body{padding:32px 0;align-items:flex-start;background-image:linear-gradient(rgba(0,0,0,.07),rgba(0,0,0,.07))}.cv{max-width:460px;border-radius:24px;box-shadow:0 18px 50px rgba(0,0,0,.18)}}");
         css.Append(".cv a.e{display:flex;align-items:center;justify-content:center;text-decoration:none;text-align:center}");
         css.Append(".cv svg.e{pointer-events:none}");
         css.Append("@keyframes k-up{from{opacity:0;translate:0 22px}}@keyframes k-fade{from{opacity:0}}@keyframes k-zoom{from{opacity:0;scale:.6}}@keyframes k-slide{from{opacity:0;translate:-40px 0}}@keyframes k-type{from{clip-path:inset(0 100% 0 0)}}@keyframes k-bounce{0%{opacity:0;translate:0 -40px}55%{opacity:1;translate:0 8px}75%{translate:0 -4px}100%{translate:0 0}}");

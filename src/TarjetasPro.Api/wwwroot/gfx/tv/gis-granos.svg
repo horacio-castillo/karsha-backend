@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" fill="none" stroke="#f4f1ea" stroke-width="3.5" stroke-linecap="round">
+  <defs><filter id="c"><feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="1" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter></defs>
+  <g filter="url(#c)">
+    <g transform="rotate(-20 50 50)"><ellipse cx="50" cy="50" rx="22" ry="32"/><path d="M50 20c-12 20 12 40 0 60"/></g>
+    <g transform="rotate(25 130 70)"><ellipse cx="130" cy="70" rx="20" ry="29"/><path d="M130 43c-11 18 11 36 0 54"/></g>
+    <g transform="rotate(-5 196 110)"><ellipse cx="196" cy="110" rx="18" ry="26"/><path d="M196 86c-10 16 10 32 0 48"/></g>
+    <path d="M20 140c40-10 70 6 110-4" opacity=".6"/>
+  </g>
+</svg>

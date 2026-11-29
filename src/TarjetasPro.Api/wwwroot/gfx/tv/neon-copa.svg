@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 160" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs><filter id="g" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4"/></filter></defs>
+  <g stroke="#22e4ff" stroke-width="10" filter="url(#g)"><path d="M14 18h92L60 76zM60 76v58M32 142h56M84 6l-22 40"/><circle cx="92" cy="22" r="12"/></g>
+  <g stroke="#d6fbff" stroke-width="4"><path d="M14 18h92L60 76zM60 76v58M32 142h56M84 6l-22 40"/><circle cx="92" cy="22" r="12"/></g>
+</svg>

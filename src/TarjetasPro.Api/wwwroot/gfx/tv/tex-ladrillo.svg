@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
+  <defs>
+    <pattern id="b" width="160" height="80" patternUnits="userSpaceOnUse">
+      <rect width="160" height="80" fill="#140f24"/>
+      <g fill="#1f1836"><rect x="3" y="3" width="154" height="34" rx="3"/><rect x="-77" y="43" width="154" height="34" rx="3"/><rect x="83" y="43" width="154" height="34" rx="3"/></g>
+    </pattern>
+    <radialGradient id="v" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".75"/></radialGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#b)"/>
+  <rect width="1280" height="720" fill="url(#v)"/>
+</svg>

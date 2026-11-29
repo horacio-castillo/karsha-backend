@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 130" preserveAspectRatio="none">
+  <path d="M0 8Q640 34 1280 8" fill="none" stroke="#2b1d14" stroke-width="3"/>
+  <defs>
+    <g id="cut" fill="#000">
+      <circle cx="50" cy="40" r="9"/><path d="M50 62 62 74 50 86 38 74Z"/><circle cx="26" cy="64" r="5"/><circle cx="74" cy="64" r="5"/>
+      <path d="M18 34h8v8h-8zM74 34h8v8h-8zM34 96h32v5H34z"/>
+    </g>
+    <mask id="mk"><rect width="100" height="120" fill="#fff"/><use href="#cut"/></mask>
+    <g id="flag"><path d="M0 0H100V104L90 116 80 104 70 116 60 104 50 116 40 104 30 116 20 104 10 116 0 104Z" mask="url(#mk)"/></g>
+  </defs>
+  <g>
+    <use href="#flag" x="10" y="10" fill="#e63946"/><use href="#flag" x="125" y="14" fill="#f4a261"/><use href="#flag" x="240" y="17" fill="#2a9d8f"/>
+    <use href="#flag" x="355" y="19" fill="#e9c46a"/><use href="#flag" x="470" y="20" fill="#9b5de5"/><use href="#flag" x="585" y="21" fill="#f15bb5"/>
+    <use href="#flag" x="700" y="21" fill="#00bbf9"/><use href="#flag" x="815" y="20" fill="#e63946"/><use href="#flag" x="930" y="19" fill="#06d6a0"/>
+    <use href="#flag" x="1045" y="17" fill="#f4a261"/><use href="#flag" x="1160" y="14" fill="#9b5de5"/>
+  </g>
+</svg>
