@@ -32,4 +32,5 @@ public record FontInfo(string Key, string Stack);
 public record CardsConfig(int MaxCards, string PaymentProvider, string Currency, int Months, PlanInfo[] Plans, FontInfo[] Fonts,
     string[] Decors, string[] ButtonStyles, string[] PhotoStyles, string[] ButtonLayouts, string[] GalleryLayouts);
 
-public record PublicCard(string Slug, string Html, string Name, string Title, string Description, string? ImageUrl);
+/// <summary>Pages/Secs: solo en menús de TV con varias páginas; cada página por separado y cuántos segundos dura (0 = lo del enlace).</summary>
+public record PublicCard(string Slug, string Html, string Name, string Title, string Description, string? ImageUrl, string[]? Pages = null, int[]? Secs = null);

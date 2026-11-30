@@ -17,8 +17,14 @@ public record CanvasEl(
     double ImgZoom = 1, double ImgX = 50, double ImgY = 50, string? ImgFit = null, string? Lada = null, string? Gid = null, bool Overlap = false,
     double Bw = 0, string? Bc = null, double Blur = 0, string? Fill2 = null);
 
-/// <summary>Width: 390 (celular, alto libre) o 1280 (pantalla de TV 16:9, alto fijo de 720).</summary>
-public record CanvasDoc(double Height, string Bg, string? BgImage, List<CanvasEl> Els, string? Bg2 = null, double Angle = 180, string? CartMsg = null, double Width = 390);
+/// <summary>Una página extra del menú de TV (la primera es el propio <see cref="CanvasDoc"/>).
+/// Secs: cuánto dura en pantalla; 0 = lo que diga el enlace de la TV.</summary>
+public record CanvasPage(string Bg, string? BgImage, List<CanvasEl> Els, string? Bg2 = null, double Angle = 180, double Secs = 0);
+
+/// <summary>Width: 390 (celular, alto libre) o 1280 (pantalla de TV 16:9, alto fijo de 720).
+/// Pages: páginas 2, 3… del menú de TV, que la pantalla rota con transición. Secs: duración de la página 1.</summary>
+public record CanvasDoc(double Height, string Bg, string? BgImage, List<CanvasEl> Els, string? Bg2 = null, double Angle = 180, string? CartMsg = null, double Width = 390,
+    double Secs = 0, List<CanvasPage>? Pages = null);
 
 /// <summary>Código de la plantilla interna que usan todas las tarjetas de lienzo.</summary>
 public static class CanvasTemplate
@@ -33,6 +39,13 @@ public static partial class CanvasRules
     public const double TvWidth = 1280, TvHeight = 720;
     public static bool IsTv(CanvasDoc d) => d.Width >= TvWidth;
     public const int MaxElements = 250;
+    /// <summary>Páginas que puede tener un menú de TV (contando la primera).</summary>
+    public const int MaxPages = 8;
+    public const double MinSecs = 3, MaxSecs = 120;
+
+    /// <summary>Todas las páginas del lienzo, empezando por la principal.</summary>
+    public static List<CanvasPage> AllPages(CanvasDoc d) =>
+        [new CanvasPage(d.Bg, d.BgImage, d.Els, d.Bg2, d.Angle, d.Secs), .. d.Pages ?? []];
     public static readonly string[] Types = ["text", "image", "button", "shape", "icon"];
     public static readonly string[] Shadows = ["soft", "strong", "glow"];
     /// <summary>Efectos de texto y animaciones de entrada permitidos.</summary>
@@ -106,20 +119,38 @@ public static partial class CanvasRules
     private static string? Img(string? s) =>
         s is { Length: > 0 and <= 500 } && ((s.StartsWith("/uploads/", StringComparison.Ordinal) || s.StartsWith("/gfx/", StringComparison.Ordinal)) && !s.Contains("..") || s.StartsWith("https://", StringComparison.Ordinal)) ? s : null;
 
+    private static double Secs(double v) => double.IsNaN(v) || v <= 0 ? 0 : Clamp(Math.Round(v), MinSecs, MaxSecs);
+
     /// <summary>Deja el lienzo dentro de límites seguros: nada de HTML, colores libres ni enlaces raros.</summary>
     public static CanvasDoc Sanitize(CanvasDoc? d)
     {
         if (d is null) return new CanvasDoc(780, "#ffffff", null, [], null, 180);
         var tv = d.Width >= TvWidth;
+        var ids = new HashSet<string>();
+        var els = Elements(d.Els, tv, ids);
+        // Solo los menús de TV tienen varias páginas.
+        var pages = tv ? (d.Pages ?? []).Where(p => p is not null).Take(MaxPages - 1).Select(p =>
+        {
+            var pb2 = Color(p.Bg2);
+            return new CanvasPage(Color(p.Bg) ?? "#ffffff", Img(p.BgImage), Elements(p.Els, tv, ids), pb2 == "transparent" ? null : pb2, Clamp(p.Angle, 0, 360), Secs(p.Secs));
+        }).ToList() : [];
+        var bg2 = Color(d.Bg2);
+        return new CanvasDoc(tv ? TvHeight : Clamp(d.Height, 300, 2400), Color(d.Bg) ?? "#ffffff", Img(d.BgImage), els, bg2 == "transparent" ? null : bg2, Clamp(d.Angle, 0, 360), string.IsNullOrWhiteSpace(d.CartMsg) ? null : Cut(d.CartMsg, 400), tv ? TvWidth : Width,
+            tv ? Secs(d.Secs) : 0, pages.Count > 0 ? pages : null);
+    }
+
+    /// <summary>Limpia los elementos de una página. Los ids no se repiten entre páginas (los botones se rastrean por id).</summary>
+    private static List<CanvasEl> Elements(List<CanvasEl>? src, bool tv, HashSet<string> ids)
+    {
         var maxX = tv ? TvWidth + 400 : 800;
         var els = new List<CanvasEl>();
-        foreach (var e in (d.Els ?? []).Take(MaxElements))
+        foreach (var e in (src ?? []).Take(MaxElements))
         {
             if (!Types.Contains(e.Type)) continue;
             if (e.Type == "icon" && !Icons.ContainsKey(e.Icon ?? "")) continue;
             var id = new string((e.Id ?? "").Where(char.IsAsciiLetterOrDigit).Take(24).ToArray());
             els.Add(new CanvasEl(
-                id.Length > 0 ? id : Guid.NewGuid().ToString("N")[..8], e.Type,
+                id.Length > 0 && ids.Add(id) ? id : NewId(ids), e.Type,
                 Clamp(e.X, -400, maxX), Clamp(e.Y, -400, 4000), Clamp(e.W, 4, tv ? 2000 : 1200), Clamp(e.H, 4, 2400), Clamp(e.Rot, -360, 360),
                 Cut(e.Text, 600), Img(e.Src), Kinds.Contains(e.Kind ?? "") ? e.Kind : null, Cut(e.Value, 200),
                 Color(e.Color), Color(e.Fill), Clamp(e.Size, 6, tv ? 400 : 200), (int)Clamp(Math.Round(e.Weight / 100.0) * 100, 100, 900),
@@ -140,8 +171,14 @@ public static partial class CanvasRules
                 e.Type is "image" or "icon" ? 0 : Clamp(e.Bw, 0, 12), e.Type is "image" or "icon" ? null : Color(e.Bc), e.Type is "shape" or "button" or "text" ? Clamp(e.Blur, 0, 30) : 0,
                 e.Type is "shape" or "button" or "text" ? Color(e.Fill2) : null));
         }
-        var bg2 = Color(d.Bg2);
-        return new CanvasDoc(tv ? TvHeight : Clamp(d.Height, 300, 2400), Color(d.Bg) ?? "#ffffff", Img(d.BgImage), els, bg2 == "transparent" ? null : bg2, Clamp(d.Angle, 0, 360), string.IsNullOrWhiteSpace(d.CartMsg) ? null : Cut(d.CartMsg, 400), tv ? TvWidth : Width);
+        return els;
+    }
+
+    private static string NewId(HashSet<string> ids)
+    {
+        string id;
+        do id = Guid.NewGuid().ToString("N")[..8]; while (!ids.Add(id));
+        return id;
     }
 
     private static string Paint(string fill, string? fill2) => fill2 is not null && fill != "transparent" ? $"linear-gradient(135deg,{fill},{fill2})" : fill;
@@ -153,7 +190,7 @@ public static partial class CanvasRules
     /// <summary>Destino real de un botón del lienzo (lo que se abre al tocarlo), o null si no hace nada.</summary>
     public static (string Kind, string Target)? ButtonTarget(CanvasDoc doc, string elId)
     {
-        var e = Sanitize(doc).Els.FirstOrDefault(x => x.Id == elId && x.Type is "button" or "icon");
+        var e = AllPages(Sanitize(doc)).SelectMany(p => p.Els).FirstOrDefault(x => x.Id == elId && x.Type is "button" or "icon");
         if (e?.Kind is not { } k || string.IsNullOrWhiteSpace(e.Value)) return null;
         var t = TemplateRenderer.LinkTarget(k, ButtonData(k, e));
         return t is null ? null : (k, t);
@@ -167,27 +204,38 @@ public static partial class CanvasRules
         return d;
     }
 
-    public static string Render(CanvasDoc doc, string assetBase, bool watermark, string? trackBase = null)
+    /// <summary>page: solo esa página (cada pantalla de la TV). Sin page se pintan todas, una debajo de otra.</summary>
+    public static string Render(CanvasDoc doc, string assetBase, bool watermark, string? trackBase = null, int? page = null)
     {
         doc = Sanitize(doc);
         string Asset(string src) => src.StartsWith("/", StringComparison.Ordinal) ? assetBase.TrimEnd('/') + src : src;
         var h = doc.Height;
         var Width = doc.Width; // 390 en celular, 1280 en pantalla
         var tv = IsTv(doc);
-        var fonts = doc.Els.Where(e => e.Font is not null).Select(e => Fonts[e.Font!]).Distinct().ToList();
+        var all = AllPages(doc);
+        var list = page is { } pi ? [all[Math.Clamp(pi, 0, all.Count - 1)]] : all;
+        var stacked = list.Count > 1;
+        var fonts = list.SelectMany(p => p.Els).Where(e => e.Font is not null).Select(e => Fonts[e.Font!]).Distinct().ToList();
         var css = new StringBuilder();
         if (fonts.Count > 0) css.Append($"@import url('https://fonts.googleapis.com/css2?{string.Join('&', fonts.Select(f => "family=" + f))}&display=swap');");
-        css.Append($"*{{box-sizing:border-box}}html,body{{margin:0}}body{{background:{doc.Bg};display:flex;justify-content:center;font-family:system-ui,sans-serif}}");
+        css.Append($"*{{box-sizing:border-box}}html,body{{margin:0}}body{{background:{list[0].Bg};display:flex;justify-content:center;font-family:system-ui,sans-serif}}");
         // En pantalla el lienzo llena la TV sin deformarse (16:9) y queda centrado sobre negro.
-        if (tv) css.Append($"body{{min-height:100vh;align-items:center;background:#000;overflow:hidden}}.cv{{position:relative;width:min(100vw,calc(100vh * {N(Width)} / {N(h)}));overflow:hidden;container-type:inline-size;");
+        // Con varias páginas (vista en celular o compu) van una debajo de otra y se recorren deslizando.
+        if (stacked) css.Append($"body{{min-height:100vh;flex-direction:column;align-items:center;gap:12px;padding:12px 0;background:#000;scroll-snap-type:y proximity}}.cv{{position:relative;width:min(100vw,1100px);overflow:hidden;container-type:inline-size;scroll-snap-align:center;");
+        else if (tv) css.Append($"body{{min-height:100vh;align-items:center;background:#000;overflow:hidden}}.cv{{position:relative;width:min(100vw,calc(100vh * {N(Width)} / {N(h)}));overflow:hidden;container-type:inline-size;");
         else css.Append(".cv{position:relative;width:100%;max-width:440px;overflow:hidden;container-type:inline-size;");
-        var bgBase = doc.Bg2 is { } b2 ? $"linear-gradient({N(doc.Angle)}deg,{doc.Bg},{b2})" : doc.Bg;
+        css.Append($"aspect-ratio:{N(Width)}/{N(h)}}}");
         // La imagen de fondo va encima del color: en CSS el color solo puede ser la última capa
         // (con «#fff,url(...)» el navegador descartaba todo el fondo).
-        css.Append($"aspect-ratio:{N(Width)}/{N(h)};background:");
-        if (doc.BgImage is { } bg) css.Append($"url('{Asset(bg)}') center/cover no-repeat,");
-        css.Append(bgBase);
-        css.Append("}.cv .e{position:absolute;margin:0;line-height:1.2;overflow-wrap:anywhere}.cv img.e{object-fit:cover}");
+        for (var i = 0; i < list.Count; i++)
+        {
+            var pg = list[i];
+            css.Append($".cv.p{i}{{background:");
+            if (pg.BgImage is { } bg) css.Append($"url('{Asset(bg)}') center/cover no-repeat,");
+            css.Append(pg.Bg2 is { } b2 ? $"linear-gradient({N(pg.Angle)}deg,{pg.Bg},{b2})" : pg.Bg);
+            css.Append('}');
+        }
+        css.Append(".cv .e{position:absolute;margin:0;line-height:1.2;overflow-wrap:anywhere}.cv img.e{object-fit:cover}");
         // En computadora la tarjeta se ve como en el celular, centrada y como una pieza: no se estira a lo ancho ni se agiganta.
         if (!tv) css.Append("@media(min-width:900px){body{padding:32px 0;align-items:flex-start;background-image:linear-gradient(rgba(0,0,0,.07),rgba(0,0,0,.07))}.cv{max-width:460px;border-radius:24px;box-shadow:0 18px 50px rgba(0,0,0,.18)}}");
         css.Append(".cv a.e{display:flex;align-items:center;justify-content:center;text-decoration:none;text-align:center}");
@@ -195,113 +243,129 @@ public static partial class CanvasRules
         css.Append("@keyframes k-up{from{opacity:0;translate:0 22px}}@keyframes k-fade{from{opacity:0}}@keyframes k-zoom{from{opacity:0;scale:.6}}@keyframes k-slide{from{opacity:0;translate:-40px 0}}@keyframes k-type{from{clip-path:inset(0 100% 0 0)}}@keyframes k-bounce{0%{opacity:0;translate:0 -40px}55%{opacity:1;translate:0 8px}75%{translate:0 -4px}100%{translate:0 0}}");
         css.Append("@media(prefers-reduced-motion:reduce){.cv .e{animation:none!important}}");
 
-        var html = new StringBuilder("<div class=\"cv\">");
-        var ai = 0;
-        foreach (var e in doc.Els)
-        {
-            if (e.Hidden) continue;
-            var st = new StringBuilder();
-            st.Append($"left:{N(e.X / Width * 100)}%;top:{N(e.Y / h * 100)}%;width:{N(e.W / Width * 100)}%;height:{N(e.H / h * 100)}%;");
-            if (e.Rot != 0) st.Append($"transform:rotate({N(e.Rot)}deg);");
-            if (e.Opacity < 1) st.Append($"opacity:{N(e.Opacity)};");
-            if (e.Type == "image" && e.Mask is { } mk)
-            {
-                if (mk == "polaroid") st.Append($"border:calc(8 * 100cqw / {N(Width)}) solid #fff;border-bottom-width:calc(34 * 100cqw / {N(Width)});box-shadow:0 6px 18px rgba(0,0,0,.25);");
-                else st.Append($"clip-path:{Masks[mk]};");
-            }
-            else if (e.Shape == "circle" && e.Type is "shape" or "image") st.Append("border-radius:50%;");
-            else if (e.Radius > 0) st.Append($"border-radius:calc({N(e.Radius)} * 100cqw / {N(Width)});");
-            var font = $"font-size:calc({N(e.Size)} * 100cqw / {N(Width)});font-weight:{e.Weight};text-align:{e.Align};" +
-                       (e.Italic ? "font-style:italic;" : "") + (e.Font is null ? "" : $"font-family:'{e.Font}',system-ui,sans-serif;") +
-                       (e.Color is null ? "" : $"color:{e.Color};");
-            if (e.Bw > 0 && e.Bc is { } bcol) st.Append($"border:calc({N(e.Bw)} * 100cqw / {N(Width)}) solid {bcol};");
-            if (e.Blur > 0) st.Append($"backdrop-filter:blur(calc({N(e.Blur)} * 100cqw / {N(Width)}));-webkit-backdrop-filter:blur(calc({N(e.Blur)} * 100cqw / {N(Width)}));");
-            if (e.Spacing != 0) font += $"letter-spacing:{N(e.Spacing)}em;";
-            if (e.Line > 0) font += $"line-height:{N(e.Line)};";
-            if (e.Anim is { } an)
-                st.Append($"animation:k-{an} .7s {N(Math.Min(ai++ * 0.12, 1.2))}s cubic-bezier(.23,1,.32,1) both;");
-            if (e.Type == "text" && e.Fx == "outline") font += $"color:transparent;-webkit-text-stroke:calc(1.6 * 100cqw / {N(Width)}) {e.Color ?? "#111111"};";
-            else if (e.Type == "text" && e.Fx == "hard") st.Append($"text-shadow:calc(3 * 100cqw / {N(Width)}) calc(3 * 100cqw / {N(Width)}) 0 rgba(0,0,0,.35);");
-            var sticker = e.Type == "image" && e.Sticker is { } sc && sc != "transparent" && e.StickerW > 0 && e.Mask is null;
-            if (sticker)
-            {
-                var n = $"calc({N(e.StickerW)} * 100cqw / {N(Width)})";
-                var f = string.Join(' ', new[] { "1 0", "-1 0", "0 1", "0 -1", ".7 .7", "-.7 .7", ".7 -.7", "-.7 -.7" }.Select(d => { var p = d.Split(' '); return $"drop-shadow(calc({p[0]} * {n}) calc({p[1]} * {n}) 0 {e.Sticker})"; }));
-                if (e.Shadow is not null) f += $" drop-shadow(0 calc(5 * 100cqw / {N(Width)}) calc(8 * 100cqw / {N(Width)}) rgba(0,0,0,.35))";
-                st.Append($"filter:{f};");
-            }
-            if (e.Shadow is { } sh && !sticker)
-            {
-                var glow = e.Type is "text" ? (e.Color ?? "#111111") : (e.Fill ?? e.Color ?? "#0ea5e9");
-                var val = sh switch { "soft" => "0 4px 14px rgba(0,0,0,.28)", "strong" => "0 8px 24px rgba(0,0,0,.5)", _ => $"0 0 22px {glow}" };
-                st.Append(e.Type == "text" ? $"text-shadow:{val};" : $"box-shadow:{val};");
-            }
-            switch (e.Type)
-            {
-                case "icon":
-                {
-                    // Un ícono con número o enlace (WhatsApp, Instagram…) funciona como botón.
-                    var ihref = e.Kind is { } ik && !string.IsNullOrWhiteSpace(e.Value) ? TemplateRenderer.LinkTarget(ik, ButtonData(ik, e)) : null;
-                    if (ihref is not null && trackBase is not null) ihref = $"{trackBase}/{e.Id}";
-                    var svg = $"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"{e.Color ?? "#111111"}\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"";
-                    var path = $"<path d=\"{Icons[e.Icon!]}\"/></svg>";
-                    html.Append(ihref is null
-                        ? $"{svg.Replace("<svg ", "<svg class=\"e\" ")} style=\"{st}\">{path}"
-                        : $"<a class=\"e\" href=\"{Enc(ihref)}\"{TemplateRenderer.TargetAttr(e.Kind!)} aria-label=\"{Enc(e.Kind!)}\" style=\"{st}display:block\">{svg} style=\"width:100%;height:100%;display:block\">{path}</a>");
-                    break;
-                }
-                case "text":
-                    if (e.Fill is { } tf && tf != "transparent") st.Append($"background:{Paint(tf, e.Fill2)};");
-                    html.Append($"<div class=\"e\" style=\"{st}{font}\">{Enc(e.Text ?? "").Replace("\r\n", "\n").Replace("\n", "<br>")}</div>");
-                    break;
-                case "image":
-                    if (e.Src is { } src)
-                    {
-                        var adjusted = e.ImgZoom > 1 || e.ImgX != 50 || e.ImgY != 50 || e.ImgFit is not null;
-                        var gfx = src.StartsWith("/gfx/", StringComparison.Ordinal);
-                        // Lo del primer pantallazo baja de inmediato; lo de más abajo, al acercarse.
-                        var load = e.Y < 900 ? (src.StartsWith("/uploads/", StringComparison.Ordinal) ? " fetchpriority=\"high\"" : "") : " loading=\"lazy\"";
-                        if (!adjusted) html.Append($"<img class=\"e\" src=\"{Enc(Asset(src))}\" alt=\"\"{load} decoding=\"async\" style=\"{st}{(gfx ? "object-fit:contain;" : "")}\">");
-                        else
-                        {
-                            var fit = gfx || e.ImgFit == "contain" ? "contain" : "cover";
-                            html.Append($"<div class=\"e\" style=\"{st}overflow:hidden;\"><img src=\"{Enc(Asset(src))}\" alt=\"\"{load} decoding=\"async\" style=\"display:block;width:100%;height:100%;object-fit:{fit};object-position:{N(e.ImgX)}% {N(e.ImgY)}%;transform:scale({N(e.ImgZoom)});transform-origin:{N(e.ImgX)}% {N(e.ImgY)}%\"></div>");
-                        }
-                    }
-                    break;
-                case "shape":
-                    html.Append($"<div class=\"e\" style=\"{st}background:{Paint(e.Fill ?? "#e2e8f0", e.Fill2)};\"></div>");
-                    break;
-                case "button":
-                    var href = e.Kind is { } k && !string.IsNullOrWhiteSpace(e.Value)
-                        ? TemplateRenderer.LinkTarget(k, ButtonData(k, e)) : null;
-                    if (href is not null && trackBase is not null) href = $"{trackBase}/{e.Id}";
-                    var look = $"background:{Paint(e.Fill ?? "#0b0f14", e.Fill2)};" + (e.Color is null ? "color:#fff;" : "");
-                    html.Append(href is null
-                        ? $"<div class=\"e\" style=\"{st}{look}{font}display:flex;align-items:center;justify-content:center\">{Enc(e.Text ?? "")}</div>"
-                        : $"<a class=\"e\" href=\"{Enc(href)}\"{TemplateRenderer.TargetAttr(e.Kind!)} style=\"{st}{look}{font}\">{Enc(e.Text ?? "")}</a>");
-                    break;
-            }
-        }
-        // Catálogo: cada tarjeta de producto (marcada pg:<grupo>:<rol>) lleva su control +/− y la página recibe el carrito.
-        var wa = doc.Els.Where(e => e.Type == "button" && e.Kind == "whatsapp" && !string.IsNullOrWhiteSpace(e.Value))
+        // Catálogo: el botón de WhatsApp (de cualquier página) recibe el carrito.
+        var wa = list.SelectMany(p => p.Els).Where(e => e.Type == "button" && e.Kind == "whatsapp" && !string.IsNullOrWhiteSpace(e.Value))
             .Select(e => TemplateRenderer.LinkTarget("whatsapp", ButtonData("whatsapp", e))).FirstOrDefault(t => t is not null);
         var waNum = wa is null ? "" : Regex.Match(wa, @"wa\.me/(\d+)").Groups[1].Value;
-        var cart = new StringBuilder();
-        if (waNum.Length > 0)
+        var html = new StringBuilder();
+        var anyCart = false;
+        for (var i = 0; i < list.Count; i++)
         {
-            foreach (var g in doc.Els.Where(e => e.Value is { } v && v.StartsWith("pg:", StringComparison.Ordinal)).GroupBy(e => e.Value!.Split(':')[1]))
+            html.Append($"<div class=\"cv p{i}\">");
+            AppendElements(html, list[i].Els);
+            anyCart |= AppendCart(html, list[i].Els);
+            html.Append("</div>");
+        }
+        if (anyCart) html.Append(TemplateRenderer.CartHtml(waNum, doc.CartMsg));
+        return TemplateRenderer.Render(html.ToString(), css.ToString(), null, assetBase, watermark);
+
+        void AppendElements(StringBuilder html, List<CanvasEl> els)
+        {
+            var ai = 0;
+            foreach (var e in els)
+            {
+                if (e.Hidden) continue;
+                var st = new StringBuilder();
+                st.Append($"left:{N(e.X / Width * 100)}%;top:{N(e.Y / h * 100)}%;width:{N(e.W / Width * 100)}%;height:{N(e.H / h * 100)}%;");
+                if (e.Rot != 0) st.Append($"transform:rotate({N(e.Rot)}deg);");
+                if (e.Opacity < 1) st.Append($"opacity:{N(e.Opacity)};");
+                if (e.Type == "image" && e.Mask is { } mk)
+                {
+                    if (mk == "polaroid") st.Append($"border:calc(8 * 100cqw / {N(Width)}) solid #fff;border-bottom-width:calc(34 * 100cqw / {N(Width)});box-shadow:0 6px 18px rgba(0,0,0,.25);");
+                    else st.Append($"clip-path:{Masks[mk]};");
+                }
+                else if (e.Shape == "circle" && e.Type is "shape" or "image") st.Append("border-radius:50%;");
+                else if (e.Radius > 0) st.Append($"border-radius:calc({N(e.Radius)} * 100cqw / {N(Width)});");
+                var font = $"font-size:calc({N(e.Size)} * 100cqw / {N(Width)});font-weight:{e.Weight};text-align:{e.Align};" +
+                           (e.Italic ? "font-style:italic;" : "") + (e.Font is null ? "" : $"font-family:'{e.Font}',system-ui,sans-serif;") +
+                           (e.Color is null ? "" : $"color:{e.Color};");
+                if (e.Bw > 0 && e.Bc is { } bcol) st.Append($"border:calc({N(e.Bw)} * 100cqw / {N(Width)}) solid {bcol};");
+                if (e.Blur > 0) st.Append($"backdrop-filter:blur(calc({N(e.Blur)} * 100cqw / {N(Width)}));-webkit-backdrop-filter:blur(calc({N(e.Blur)} * 100cqw / {N(Width)}));");
+                if (e.Spacing != 0) font += $"letter-spacing:{N(e.Spacing)}em;";
+                if (e.Line > 0) font += $"line-height:{N(e.Line)};";
+                if (e.Anim is { } an)
+                    st.Append($"animation:k-{an} .7s {N(Math.Min(ai++ * 0.12, 1.2))}s cubic-bezier(.23,1,.32,1) both;");
+                if (e.Type == "text" && e.Fx == "outline") font += $"color:transparent;-webkit-text-stroke:calc(1.6 * 100cqw / {N(Width)}) {e.Color ?? "#111111"};";
+                else if (e.Type == "text" && e.Fx == "hard") st.Append($"text-shadow:calc(3 * 100cqw / {N(Width)}) calc(3 * 100cqw / {N(Width)}) 0 rgba(0,0,0,.35);");
+                var sticker = e.Type == "image" && e.Sticker is { } sc && sc != "transparent" && e.StickerW > 0 && e.Mask is null;
+                if (sticker)
+                {
+                    var n = $"calc({N(e.StickerW)} * 100cqw / {N(Width)})";
+                    var f = string.Join(' ', new[] { "1 0", "-1 0", "0 1", "0 -1", ".7 .7", "-.7 .7", ".7 -.7", "-.7 -.7" }.Select(d => { var p = d.Split(' '); return $"drop-shadow(calc({p[0]} * {n}) calc({p[1]} * {n}) 0 {e.Sticker})"; }));
+                    if (e.Shadow is not null) f += $" drop-shadow(0 calc(5 * 100cqw / {N(Width)}) calc(8 * 100cqw / {N(Width)}) rgba(0,0,0,.35))";
+                    st.Append($"filter:{f};");
+                }
+                if (e.Shadow is { } sh && !sticker)
+                {
+                    var glow = e.Type is "text" ? (e.Color ?? "#111111") : (e.Fill ?? e.Color ?? "#0ea5e9");
+                    var val = sh switch { "soft" => "0 4px 14px rgba(0,0,0,.28)", "strong" => "0 8px 24px rgba(0,0,0,.5)", _ => $"0 0 22px {glow}" };
+                    st.Append(e.Type == "text" ? $"text-shadow:{val};" : $"box-shadow:{val};");
+                }
+                switch (e.Type)
+                {
+                    case "icon":
+                    {
+                        // Un ícono con número o enlace (WhatsApp, Instagram…) funciona como botón.
+                        var ihref = e.Kind is { } ik && !string.IsNullOrWhiteSpace(e.Value) ? TemplateRenderer.LinkTarget(ik, ButtonData(ik, e)) : null;
+                        if (ihref is not null && trackBase is not null) ihref = $"{trackBase}/{e.Id}";
+                        var svg = $"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"{e.Color ?? "#111111"}\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"";
+                        var path = $"<path d=\"{Icons[e.Icon!]}\"/></svg>";
+                        html.Append(ihref is null
+                            ? $"{svg.Replace("<svg ", "<svg class=\"e\" ")} style=\"{st}\">{path}"
+                            : $"<a class=\"e\" href=\"{Enc(ihref)}\"{TemplateRenderer.TargetAttr(e.Kind!)} aria-label=\"{Enc(e.Kind!)}\" style=\"{st}display:block\">{svg} style=\"width:100%;height:100%;display:block\">{path}</a>");
+                        break;
+                    }
+                    case "text":
+                        if (e.Fill is { } tf && tf != "transparent") st.Append($"background:{Paint(tf, e.Fill2)};");
+                        html.Append($"<div class=\"e\" style=\"{st}{font}\">{Enc(e.Text ?? "").Replace("\r\n", "\n").Replace("\n", "<br>")}</div>");
+                        break;
+                    case "image":
+                        if (e.Src is { } src)
+                        {
+                            var adjusted = e.ImgZoom > 1 || e.ImgX != 50 || e.ImgY != 50 || e.ImgFit is not null;
+                            var gfx = src.StartsWith("/gfx/", StringComparison.Ordinal);
+                            // Lo del primer pantallazo baja de inmediato; lo de más abajo, al acercarse.
+                            var load = e.Y < 900 ? (src.StartsWith("/uploads/", StringComparison.Ordinal) ? " fetchpriority=\"high\"" : "") : " loading=\"lazy\"";
+                            if (!adjusted) html.Append($"<img class=\"e\" src=\"{Enc(Asset(src))}\" alt=\"\"{load} decoding=\"async\" style=\"{st}{(gfx ? "object-fit:contain;" : "")}\">");
+                            else
+                            {
+                                var fit = gfx || e.ImgFit == "contain" ? "contain" : "cover";
+                                html.Append($"<div class=\"e\" style=\"{st}overflow:hidden;\"><img src=\"{Enc(Asset(src))}\" alt=\"\"{load} decoding=\"async\" style=\"display:block;width:100%;height:100%;object-fit:{fit};object-position:{N(e.ImgX)}% {N(e.ImgY)}%;transform:scale({N(e.ImgZoom)});transform-origin:{N(e.ImgX)}% {N(e.ImgY)}%\"></div>");
+                            }
+                        }
+                        break;
+                    case "shape":
+                        html.Append($"<div class=\"e\" style=\"{st}background:{Paint(e.Fill ?? "#e2e8f0", e.Fill2)};\"></div>");
+                        break;
+                    case "button":
+                        var href = e.Kind is { } k && !string.IsNullOrWhiteSpace(e.Value)
+                            ? TemplateRenderer.LinkTarget(k, ButtonData(k, e)) : null;
+                        if (href is not null && trackBase is not null) href = $"{trackBase}/{e.Id}";
+                        var look = $"background:{Paint(e.Fill ?? "#0b0f14", e.Fill2)};" + (e.Color is null ? "color:#fff;" : "");
+                        html.Append(href is null
+                            ? $"<div class=\"e\" style=\"{st}{look}{font}display:flex;align-items:center;justify-content:center\">{Enc(e.Text ?? "")}</div>"
+                            : $"<a class=\"e\" href=\"{Enc(href)}\"{TemplateRenderer.TargetAttr(e.Kind!)} style=\"{st}{look}{font}\">{Enc(e.Text ?? "")}</a>");
+                        break;
+                }
+            }
+        }
+
+        // Catálogo: cada tarjeta de producto (marcada pg:<grupo>:<rol>) lleva su control +/−.
+        bool AppendCart(StringBuilder html, List<CanvasEl> els)
+        {
+            if (waNum.Length == 0) return false;
+            var any = false;
+            foreach (var g in els.Where(e => e.Value is { } v && v.StartsWith("pg:", StringComparison.Ordinal)).GroupBy(e => e.Value!.Split(':')[1]))
             {
                 string Role(CanvasEl e) => e.Value!.Split(':').ElementAtOrDefault(2) ?? "";
                 var card = g.FirstOrDefault(e => Role(e) == "card" && !e.Hidden);
                 var name = g.FirstOrDefault(e => Role(e) == "name")?.Text?.Trim();
                 if (card is null || string.IsNullOrEmpty(name)) continue;
                 var price = TemplateRenderer.PriceNumber(g.FirstOrDefault(e => Role(e) == "price")?.Text ?? "");
-                cart.Append($"<div class=\"e prod\" data-n=\"{Enc(name)}\"{(price.Length > 0 ? $" data-p=\"{Enc(price)}\"" : "")} style=\"left:{N(card.X / Width * 100)}%;top:{N(card.Y / h * 100)}%;width:{N(card.W / Width * 100)}%;height:{N(card.H / h * 100)}%;pointer-events:none;overflow:visible\"><div class=\"qty\" style=\"position:absolute;right:6px;bottom:6px;pointer-events:auto\"></div></div>");
+                html.Append($"<div class=\"e prod\" data-n=\"{Enc(name)}\"{(price.Length > 0 ? $" data-p=\"{Enc(price)}\"" : "")} style=\"left:{N(card.X / Width * 100)}%;top:{N(card.Y / h * 100)}%;width:{N(card.W / Width * 100)}%;height:{N(card.H / h * 100)}%;pointer-events:none;overflow:visible\"><div class=\"qty\" style=\"position:absolute;right:6px;bottom:6px;pointer-events:auto\"></div></div>");
+                any = true;
             }
+            return any;
         }
-        html.Append(cart).Append("</div>");
-        if (cart.Length > 0) html.Append(TemplateRenderer.CartHtml(waNum, doc.CartMsg));
-        return TemplateRenderer.Render(html.ToString(), css.ToString(), null, assetBase, watermark);
     }
 }

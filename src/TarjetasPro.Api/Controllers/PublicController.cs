@@ -44,8 +44,20 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
 
         if (card.CanvasJson is not null && card.Plan == CardPlan.ProMax)
         {
-            var doc = JsonSerializer.Deserialize<TarjetasPro.Application.Canvas.CanvasDoc>(card.CanvasJson, TarjetasPro.Application.Canvas.CanvasRules.Json);
-            return Ok(BuildPublic(card, data, TarjetasPro.Application.Canvas.CanvasRules.Render(doc!, ApiBase, false, $"{ApiBase}/api/public/{card.Slug}/go-c")));
+            var doc = TarjetasPro.Application.Canvas.CanvasRules.Sanitize(JsonSerializer.Deserialize<TarjetasPro.Application.Canvas.CanvasDoc>(card.CanvasJson, TarjetasPro.Application.Canvas.CanvasRules.Json));
+            var track = $"{ApiBase}/api/public/{card.Slug}/go-c";
+            var result = BuildPublic(card, data, TarjetasPro.Application.Canvas.CanvasRules.Render(doc, ApiBase, false, track));
+            if (doc.Pages is { Count: > 0 })
+            {
+                // La TV muestra una página a la vez; el celular usa «html», con todas una debajo de otra.
+                var all = TarjetasPro.Application.Canvas.CanvasRules.AllPages(doc);
+                result = result with
+                {
+                    Pages = [.. all.Select((_, i) => TarjetasPro.Application.Canvas.CanvasRules.Render(doc, ApiBase, false, track, i))],
+                    Secs = [.. all.Select(p => (int)p.Secs)],
+                };
+            }
+            return Ok(result);
         }
         var fields = card.Template!.FieldKeys.Split(',', StringSplitOptions.RemoveEmptyEntries);
         var theme = card.Plan >= CardPlan.Media ? ThemeRules.Sanitize(JsonSerializer.Deserialize<CardTheme>(card.ThemeJson), fields, card.Plan >= CardPlan.Pro) : null;
