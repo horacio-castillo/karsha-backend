@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 1200" preserveAspectRatio="xMidYMid slice">
+<filter id="l"><feTurbulence type="fractalNoise" baseFrequency=".02 .9" numOctaves="2" seed="5"/><feColorMatrix values="0 0 0 0 .35  0 0 0 0 .33  0 0 0 0 .28  0 0 0 .16 0"/></filter>
+<filter id="k"><feTurbulence type="fractalNoise" baseFrequency=".9 .02" numOctaves="2" seed="8"/><feColorMatrix values="0 0 0 0 .35  0 0 0 0 .33  0 0 0 0 .28  0 0 0 .12 0"/></filter>
+<rect width="400" height="1200" fill="#f3f0ea"/><rect width="400" height="1200" filter="url(#l)"/><rect width="400" height="1200" filter="url(#k)"/></svg>
