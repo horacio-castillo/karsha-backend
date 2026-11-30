@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using TarjetasPro.Application.Invitations;
 using TarjetasPro.Application.Canvas;
 using TarjetasPro.Application.Templates;
 using TarjetasPro.Domain.Cards;
@@ -43,9 +44,13 @@ public class PublicInvitationsController(AppDbContext db) : ControllerBase
         var html = InvitationsController.CanvasOf(inv) is { } canvas
             ? CanvasRules.Render(InvitationsController.WithGuest(canvas, guest?.Name), ApiBase, watermark: false)
             : TemplateRenderer.Render(inv.Template.Html, inv.Template.Css, data, ApiBase);
+        // Con secciones, la portada avisa su altura para que la página siga hacia abajo con un solo scroll.
+        var sections = SectionRules.Parse(inv.SectionsJson) is { } s ? s with { Sections = s.Sections?.Where(x => x.Visible).ToList() } : null;
+        if (sections?.Sections is { Count: > 0 }) html = CoverHeight.Inject(html);
         return Ok(new
         {
             inv.Slug, Title = name, Html = html, inv.EventDate,
+            Sections = sections,
             Guest = guest is null ? null : new { guest.Name, guest.MaxPasses, Status = guest.Status.ToString(), guest.ConfirmedPasses, guest.Message },
         });
     }

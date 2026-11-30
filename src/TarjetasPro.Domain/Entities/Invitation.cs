@@ -19,6 +19,8 @@ public class Invitation
     public string DataJson { get; set; } = "{}";
     /// <summary>Diseño hecho en el lienzo libre (JSON de CanvasDoc). Si existe, sustituye a la plantilla.</summary>
     public string? CanvasJson { get; set; }
+    /// <summary>Secciones de la página del evento (cuenta regresiva, lugares, regalos…). JSON de InvitationSections.</summary>
+    public string? SectionsJson { get; set; }
     public InvitationStatus Status { get; set; } = InvitationStatus.Draft;
     /// <summary>Fecha del evento; alimenta la cuenta regresiva del panel.</summary>
     public DateTime? EventDate { get; set; }

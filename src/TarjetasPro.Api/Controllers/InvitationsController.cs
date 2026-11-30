@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TarjetasPro.Application.Canvas;
+using TarjetasPro.Application.Invitations;
 using TarjetasPro.Application.Templates;
 using TarjetasPro.Domain.Cards;
 using TarjetasPro.Domain.Entities;
@@ -125,6 +126,20 @@ public class InvitationsController(AppDbContext db) : ControllerBase
         inv.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
         return Ok(Detail(inv));
+    }
+
+    /// <summary>Guarda las secciones de la página del evento (sin tocar el diseño ni los datos).</summary>
+    [HttpPut("{id:guid}/sections")]
+    [Authorize(Policy = Permissions.CardsEditOwn)]
+    public async Task<IActionResult> SaveSections(Guid id, InvitationSections r)
+    {
+        var inv = await Find(id, withTemplate: false);
+        if (inv is null) return NotFound();
+        var clean = SectionRules.Sanitize(r);
+        inv.SectionsJson = SectionRules.Serialize(clean);
+        inv.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        return Ok(clean);
     }
 
     /// <summary>Publica o pausa el enlace. (El cobro por evento se conecta después.)</summary>
@@ -348,6 +363,7 @@ public class InvitationsController(AppDbContext db) : ControllerBase
         TemplateName = i.Template?.Name, TemplateFields = i.Template?.FieldKeys.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? [],
         Data = JsonSerializer.Deserialize<Dictionary<string, string>>(i.DataJson) ?? [],
         Canvas = CanvasOf(i),
+        Sections = SectionRules.Parse(i.SectionsJson),
     };
 
     private BadRequestObjectResult Bad(string msg) => BadRequest(new { errors = new[] { msg } });
