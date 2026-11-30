@@ -13,7 +13,8 @@ public record Section(string? Id, string? Type, bool Visible = true, Dictionary<
 /// <summary>Colores y letra de las secciones (claves de las paletas y fuentes que ofrece el front).</summary>
 public record SectionsTheme(string? Palette = null, string? Font = null);
 
-public record InvitationSections(SectionsTheme? Theme, List<Section>? Sections);
+/// <param name="Cover">Portada «rápida»: Type = clave del diseño (p. ej. «cumple-globos») y Fields = nombres, fecha, foto… Si existe, sustituye a la plantilla o al lienzo arriba de las secciones.</param>
+public record InvitationSections(SectionsTheme? Theme, List<Section>? Sections, Section? Cover = null);
 
 public static partial class SectionRules
 {
@@ -53,7 +54,8 @@ public static partial class SectionRules
             var items = (s.Items ?? []).Take(MaxItems).Select(CleanFields).Where(d => d.Count > 0).ToList();
             list.Add(new Section(id, type, s.Visible, CleanFields(s.Fields), items));
         }
-        return new InvitationSections(cleanTheme, list);
+        var cover = input?.Cover is { Type: { } style } c && ThemeRx().IsMatch(style) ? new Section("cover", style, true, CleanFields(c.Fields)) : null;
+        return new InvitationSections(cleanTheme, list, cover);
     }
 
     public static string Serialize(InvitationSections s) => JsonSerializer.Serialize(s, Json);

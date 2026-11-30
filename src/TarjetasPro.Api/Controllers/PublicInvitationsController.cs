@@ -47,6 +47,8 @@ public class PublicInvitationsController(AppDbContext db) : ControllerBase
         // Con secciones, la portada avisa su altura para que la página siga hacia abajo con un solo scroll.
         var sections = SectionRules.Parse(inv.SectionsJson) is { } s ? s with { Sections = s.Sections?.Where(x => x.Visible).ToList() } : null;
         if (sections?.Sections is { Count: > 0 }) html = CoverHeight.Inject(html);
+        // Con portada rápida el front dibuja la portada; no hace falta mandar la plantilla vieja.
+        if (sections?.Cover is not null) html = "";
         return Ok(new
         {
             inv.Slug, Title = name, Html = html, inv.EventDate,

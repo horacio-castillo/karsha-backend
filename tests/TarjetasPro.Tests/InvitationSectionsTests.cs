@@ -84,3 +84,17 @@ public class CoverHeightTests
         Assert.Contains("default-src 'none'; script-src 'sha256-", CoverHeight.Inject(html));
     }
 }
+
+public class InvitationCoverTests
+{
+    [Fact]
+    public void Portada_limpia_su_clave_y_sus_enlaces()
+    {
+        var bad = SectionRules.Sanitize(new(null, [], new("x", "<script>", Fields: new() { ["names"] = "Ana" })));
+        Assert.Null(bad.Cover);
+        var ok = SectionRules.Sanitize(new(null, [], new("x", "cumple-globos", Fields: new() { ["names"] = "Ana", ["photo"] = "javascript:1" })));
+        Assert.Equal("cumple-globos", ok.Cover!.Type);
+        Assert.Equal("Ana", ok.Cover.Fields!["names"]);
+        Assert.False(ok.Cover.Fields.ContainsKey("photo"));
+    }
+}
