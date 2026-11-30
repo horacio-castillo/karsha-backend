@@ -33,3 +33,27 @@ camarones         https://unsplash.com/photos/photo-1691201659377-978b28daa417
 coctel-azul       https://unsplash.com/photos/photo-1551782450-3939704166fc
 mojito            https://unsplash.com/photos/photo-1653542772393-71ffa417b1c4
 cerveza-barril    https://unsplash.com/photos/photo-1535958636474-b021ee887b13
+
+Agregadas el 2026-11-29 (fonda, pollo y alitas, postres, antojitos). Los archivos -v son el mismo crédito recortado en vertical.
+fonda-chilaquiles  https://unsplash.com/photos/photo-1633372363856-f2fe2669a26e
+chilaquiles-rojos  https://unsplash.com/photos/photo-1599789197237-5866b38a5774
+enchiladas-verdes  https://unsplash.com/photos/photo-1613514967307-d5b3471b2453
+mole               https://unsplash.com/photos/photo-1786052600217-992704210ff8
+caldo              https://unsplash.com/photos/photo-1608500218861-01091cdc501e
+pollo-asado        https://unsplash.com/photos/photo-1606728035253-49e8a23146de
+pollos-rosticero   https://unsplash.com/photos/photo-1772957041453-e0eb938535a8
+alitas             https://unsplash.com/photos/photo-1567620832903-9fc6debc209f
+alitas-bbq         https://unsplash.com/photos/photo-1734987942068-a1a459d65d3d
+pollo-frito        https://unsplash.com/photos/photo-1569058242253-92a9c755a0ec
+pastel-chocolate   https://unsplash.com/photos/photo-1606890737304-57a1ca8a5b62
+pastel-fresa       https://unsplash.com/photos/photo-1602663491496-73f07481dbea
+helado-cono        https://unsplash.com/photos/photo-1497034825429-c343d7c6a68f
+churros            https://unsplash.com/photos/photo-1624371414361-e670edf4898d
+conchas            https://unsplash.com/photos/photo-1617859047277-9f47d2bd9696
+flan               https://unsplash.com/photos/photo-1702728109878-c61a98d80491
+antojitos-mesa     https://unsplash.com/photos/photo-1700625916627-16ad4fb0553c
+elote              https://unsplash.com/photos/photo-1635572228172-ff4ea7f07e8f
+tamales            https://unsplash.com/photos/photo-1552332386-1634d96809cf
+quesadillas        https://unsplash.com/photos/photo-1618040996337-56904b7850b9
+huarache           https://unsplash.com/photos/photo-1611608755519-40e93b1e29db
+elote-palito       https://unsplash.com/photos/photo-1570716774271-ab30ad4924a8

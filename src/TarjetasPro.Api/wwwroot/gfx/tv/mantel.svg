@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 60" preserveAspectRatio="xMinYMid slice">
+  <defs>
+    <pattern id="m" width="40" height="40" patternUnits="userSpaceOnUse">
+      <rect width="40" height="40" fill="#ffffff"/>
+      <rect width="20" height="40" fill="#d62828" opacity=".55"/><rect width="40" height="20" fill="#d62828" opacity=".55"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="60" fill="url(#m)"/>
+</svg>
