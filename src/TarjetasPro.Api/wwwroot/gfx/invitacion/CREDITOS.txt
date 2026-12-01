@@ -1,0 +1,22 @@
+Fotos de ejemplo para las portadas de invitación. Fuente: Unsplash (https://unsplash.com/license), uso comercial libre, sin atribución obligatoria.
+Las fotos con personas solo se ven en miniaturas y vista previa; en la invitación real se usa la foto del cliente o la foto de ambiente.
+boda-pareja        https://unsplash.com/photos/photo-1546032996-6dfacbacbf3f
+boda-pareja-2      https://unsplash.com/photos/photo-1550784718-990c6de52adf
+boda-rosas         https://unsplash.com/photos/photo-1592125661285-79820f2fdf7a
+boda-ramo          https://unsplash.com/photos/photo-1717785386175-dfeb8237a4e7
+bautizo-flores     https://unsplash.com/photos/photo-1529330821961-0414396878d8
+xv-rosas           https://unsplash.com/photos/photo-1762146925907-eafbbe75754e
+xv-tiara           https://unsplash.com/photos/photo-1763959949927-b86ed20b3290
+xv-azul            https://unsplash.com/photos/photo-1775871190007-326b71f1332c
+xv-candelabro      https://unsplash.com/photos/photo-1769981493694-0560b2ac128b
+cumple-globos      https://unsplash.com/photos/photo-1729178273951-7e1e376e7eb1
+cumple-mujer       https://unsplash.com/photos/photo-1779974797097-ef1fe8c6568e
+infantil-globos    https://unsplash.com/photos/photo-1571099929153-5de3ae44be87
+infantil-nino      https://unsplash.com/photos/photo-1529347599731-ec02b259c9f0
+futbol-cancha      https://unsplash.com/photos/photo-1517747614396-d21a78b850e8
+futbol-balon       https://unsplash.com/photos/photo-1543351611-58f69d7c1781
+bautizo-bebe       https://unsplash.com/photos/photo-1582212742235-a2500f31cb39
+baby-zapatos       https://unsplash.com/photos/photo-1781145822459-e699d5773128
+baby-globos        https://unsplash.com/photos/photo-1787319313547-9e5efaaa11ef
+grad-chica         https://unsplash.com/photos/photo-1618355776464-8666794d2520
+grad-birretes      https://unsplash.com/photos/photo-1785052335641-de7ed4c1bcd7
