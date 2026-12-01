@@ -1,0 +1,13 @@
+Fotos de ejemplo para las tarjetas de temporada. Fuente: Unsplash (https://unsplash.com/license), uso comercial libre, sin atribución obligatoria.
+muertos          https://unsplash.com/photos/photo-1698786039156-1e23ed15f7e3
+muertos-2        https://unsplash.com/photos/photo-1587061547508-142491a949db
+navidad          https://unsplash.com/photos/photo-1640101128550-cfb12d3d1f43
+navidad-2        https://unsplash.com/photos/photo-1601118964938-228a89955311
+buenfin          https://unsplash.com/photos/photo-1760565030243-c92ed557e8da
+buenfin-2        https://unsplash.com/photos/photo-1483985988355-763728e1935b
+sanvalentin      https://unsplash.com/photos/photo-1707399302116-6ce310838756
+sanvalentin-2    https://unsplash.com/photos/photo-1612172914649-26000db6568e
+mama             https://unsplash.com/photos/photo-1526047932273-341f2a7631f9
+mama-2           https://unsplash.com/photos/photo-1675125530909-15213f01a9e1
+patrias          https://unsplash.com/photos/photo-1609779858641-af32f73effa6
+patrias-2        https://unsplash.com/photos/photo-1708536892634-18ccb18cd513
