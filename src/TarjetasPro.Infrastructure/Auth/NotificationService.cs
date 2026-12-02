@@ -67,7 +67,7 @@ public class NotificationService(AppDbContext db, IEmailSender email, IConfigura
     {
         var p = await db.Payments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == paymentId);
         if (p is null) return;
-        await SendAsync(p.UserId, n => EmailCatalog.PaymentFailed(n, p.CardTitle, p.AmountCents, $"{PublicUrl}/tarjetas/{p.CardId}"), "No se completó tu pago · KARSHA");
+        await SendAsync(p.UserId, n => EmailCatalog.PaymentFailed(n, p.CardTitle, p.AmountCents, p.Product == Products.Invitations ? $"{PublicUrl}/invitaciones" : $"{PublicUrl}/tarjetas/{p.CardId}"), "No se completó tu pago · KARSHA");
     }
 
     /// <param name="what">Ej. «tu tarjeta Despacho» o «tu cuenta».</param>

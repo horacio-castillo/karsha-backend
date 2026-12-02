@@ -5,7 +5,10 @@ public enum PaymentStatus { Pending, Paid, Failed, Expired }
 public class Payment
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+    /// <summary>Id de lo que se paga: una tarjeta, menú o catálogo, o una invitación (según <see cref="Product"/>). Sin llave foránea: el historial sobrevive al borrado.</summary>
     public Guid CardId { get; set; }
+    /// <summary>"tarjetas", "menu", "catalogo" o "invitaciones".</summary>
+    public string Product { get; set; } = Products.Cards;
     public Guid UserId { get; set; }
     /// <summary>Copia del título al cobrar: el historial se conserva aunque la tarjeta se borre.</summary>
     public string CardTitle { get; set; } = "";

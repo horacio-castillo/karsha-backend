@@ -38,15 +38,21 @@ public class InvitationsController(AppDbContext db) : ControllerBase
     public async Task<IActionResult> List()
     {
         var uid = UserId;
+        // «Respuestas recientes»: lo que llegó en las últimas 48 h, para el aviso de «Mis invitaciones».
+        var now = DateTime.UtcNow;
+        var since = now.AddHours(-48);
         var rows = await db.Invitations.AsNoTracking().Where(i => i.UserId == uid)
             .OrderByDescending(i => i.UpdatedAt)
             .Select(i => new
             {
                 i.Id, i.Title, i.Slug, Status = i.Status.ToString(), i.EventDate, TemplateName = i.Template!.Name,
+                Plan = i.Plan.ToString(), i.ExpiresAt, Paid = i.PaidAt != null, PlanLocked = i.PaidAt != null && i.ExpiresAt != null && i.ExpiresAt > now,
+                IsCanvas = i.CanvasJson != null,
                 Guests = i.Guests.Count,
                 Confirmed = i.Guests.Where(g => g.Status == GuestStatus.Confirmed).Sum(g => g.ConfirmedPasses),
                 Declined = i.Guests.Count(g => g.Status == GuestStatus.Declined),
                 Pending = i.Guests.Count(g => g.Status == GuestStatus.Pending),
+                Recent = i.Guests.Count(g => g.RespondedAt != null && g.RespondedAt >= since),
             }).ToListAsync();
         return Ok(rows);
     }
@@ -142,7 +148,7 @@ public class InvitationsController(AppDbContext db) : ControllerBase
         return Ok(clean);
     }
 
-    /// <summary>Publica o pausa el enlace. (El cobro por evento se conecta después.)</summary>
+    /// <summary>Publica o pausa el enlace. Publicar exige un plan pagado y vigente; pausar siempre se puede.</summary>
     [HttpPost("{id:guid}/status")]
     [Authorize(Policy = Permissions.CardsEditOwn)]
     public async Task<IActionResult> SetStatus(Guid id, [FromBody] StatusRequestDto r)
@@ -150,6 +156,8 @@ public class InvitationsController(AppDbContext db) : ControllerBase
         var inv = await Find(id);
         if (inv is null) return NotFound();
         if (r.Status is not (InvitationStatus.Draft or InvitationStatus.Published or InvitationStatus.Closed)) return Bad("Estado no válido.");
+        if (r.Status == InvitationStatus.Published && !InvitationPlans.IsActive(inv, DateTime.UtcNow))
+            return Bad(inv.PaidAt is null ? "Para publicar tu invitación elige un plan y paga." : "El plan de esta invitación venció. Renuévalo para publicarla de nuevo.");
         inv.Status = r.Status; inv.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
         return Ok(new { status = inv.Status.ToString() });
@@ -209,6 +217,8 @@ public class InvitationsController(AppDbContext db) : ControllerBase
         return Ok(new
         {
             inv.Id, inv.Title, inv.Slug, Status = inv.Status.ToString(), inv.EventDate, DaysLeft = daysLeft,
+            Plan = inv.Plan.ToString(), inv.ExpiresAt, PlanLocked = InvitationPlans.IsActive(inv, DateTime.UtcNow), Paid = inv.PaidAt != null,
+            GuestLimit = InvitationPlans.GuestLimit(InvitationPlans.IsActive(inv, DateTime.UtcNow) ? inv.Plan : CardPlan.Pro),
             Totals = new
             {
                 Guests = g.Count,
@@ -240,7 +250,12 @@ public class InvitationsController(AppDbContext db) : ControllerBase
         if (list.Count == 0) return Bad("Agrega al menos un invitado con nombre.");
         if (list.Count > MaxPerRequest) return Bad($"Máximo {MaxPerRequest} invitados por vez.");
         var current = await db.Guests.CountAsync(x => x.InvitationId == id);
-        if (current + list.Count > MaxGuests) return Bad($"Una invitación admite hasta {MaxGuests} invitados.");
+        // Con plan vigente manda el límite de ese plan; antes de pagar se admite el tope más alto para poder armar la lista y elegir plan después.
+        var limit = Math.Min(MaxGuests, InvitationPlans.GuestLimit(InvitationPlans.IsActive(inv, DateTime.UtcNow) ? inv.Plan : CardPlan.Pro));
+        if (current + list.Count > limit)
+            return Bad(InvitationPlans.IsActive(inv, DateTime.UtcNow) && inv.Plan < CardPlan.Pro
+                ? $"Tu plan {inv.Plan} admite hasta {limit} invitados. Mejora tu plan para agregar más."
+                : $"Una invitación admite hasta {limit} invitados.");
 
         var added = new List<Guest>();
         foreach (var x in list)
@@ -360,6 +375,8 @@ public class InvitationsController(AppDbContext db) : ControllerBase
     private static object Detail(Invitation i) => new
     {
         i.Id, i.Title, i.Slug, Status = i.Status.ToString(), i.EventDate, i.TemplateId,
+        Plan = i.Plan.ToString(), i.PaidAt, i.ExpiresAt, PlanLocked = InvitationPlans.IsActive(i, DateTime.UtcNow),
+        GuestLimit = InvitationPlans.GuestLimit(InvitationPlans.IsActive(i, DateTime.UtcNow) ? i.Plan : CardPlan.Pro),
         TemplateName = i.Template?.Name, TemplateFields = i.Template?.FieldKeys.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? [],
         Data = JsonSerializer.Deserialize<Dictionary<string, string>>(i.DataJson) ?? [],
         Canvas = CanvasOf(i),

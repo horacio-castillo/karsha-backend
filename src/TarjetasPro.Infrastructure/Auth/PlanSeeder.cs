@@ -63,6 +63,21 @@ public static class PlanSeeder
         AddCat(CardPlan.Media, 2, "Con tu estilo", true, "Todo lo de Sencilla", "Hasta 60 productos", "Colores y tipografía de tu marca", "Fondo de color o imagen");
         AddCat(CardPlan.Pro, 3, "Para destacar", false, "Todo lo de Media", "Hasta 100 productos", "Ficha de cada producto con hasta 5 fotos y descripción completa", "Galería de fotos y video", "Estadísticas de visitas y clics");
         AddCat(CardPlan.ProMax, 4, "Diseña tú mismo", false, "Todo lo de Pro", "Editor libre tipo Canva: arrastra productos, fotos, precios y botones", "Hasta 100 productos");
+        // Invitaciones: tres niveles que se distinguen por cuántos invitados admiten (el límite vive en InvitationPlans). Los precios se ajustan en Admin → Productos y planes.
+        var haveInv = await db.PlanSettings.Where(p => p.Product == Products.Invitations).Select(p => p.Code).ToListAsync();
+        void AddInv(CardPlan plan, int order, string tagline, bool star, params string[] features)
+        {
+            var code = plan.ToString().ToLowerInvariant();
+            if (haveInv.Contains(code)) return;
+            db.PlanSettings.Add(new PlanSetting
+            {
+                Product = Products.Invitations, Code = code, Plan = plan, Name = plan.ToString(), Tagline = tagline,
+                PriceCents = opt.Prices.For(plan), Features = string.Join('\n', features), IsHighlighted = star, SortOrder = order,
+            });
+        }
+        AddInv(CardPlan.Sencilla, 1, "Para eventos pequeños", false, $"Hasta {InvitationPlans.GuestLimit(CardPlan.Sencilla)} invitados", "Enlace personal para cada invitado", "Confirmación por WhatsApp y panel de respuestas");
+        AddInv(CardPlan.Media, 2, "Para eventos medianos", true, "Todo lo de Sencilla", $"Hasta {InvitationPlans.GuestLimit(CardPlan.Media)} invitados");
+        AddInv(CardPlan.Pro, 3, "Para eventos grandes", false, "Todo lo de Media", $"Hasta {InvitationPlans.GuestLimit(CardPlan.Pro)} invitados", "Diseño libre en el lienzo: arrastra textos, fotos, botones y formas");
         await db.SaveChangesAsync();
     }
 }

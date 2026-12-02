@@ -6,7 +6,7 @@ using TarjetasPro.Domain.Entities;
 namespace TarjetasPro.Infrastructure.Payments;
 
 public record CheckoutResult(string? Url, string? Error);
-public record ConfirmResult(PaymentStatus Status, Guid CardId);
+public record ConfirmResult(PaymentStatus Status, Guid CardId, string Product);
 
 public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions<PaymentOptions> options, IConfiguration config, TarjetasPro.Infrastructure.Auth.NotificationService notify)
 {
@@ -14,34 +14,55 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
     private string PublicUrl => (config["App:PublicUrl"] ?? "http://localhost:4200").TrimEnd('/');
 
     /// <summary>Precio que pagará el cliente. Siempre se calcula en el servidor, nunca viene del cliente.</summary>
-    public record Quote(Card? Card, CardPlan Plan, int ListCents, int PromoCents, int FinalCents, Coupon? Coupon, string? Error)
+    public record Quote(PayItem? Item, CardPlan Plan, int ListCents, int PromoCents, int FinalCents, Coupon? Coupon, string? Error)
     {
         public int DiscountCents => PromoCents - FinalCents;
     }
+
+    /// <summary>Lo que se está pagando: una tarjeta, menú o catálogo, o una invitación.</summary>
+    public record PayItem(Guid Id, string Product, string Title, bool Suspended, CardPlan CurrentPlan, bool Active, bool EverPaid);
 
     /// <param name="allowReuse">Solo administradores: pueden usar el mismo cupón en varios pagos. Un cliente, una sola vez.</param>
     public async Task<Quote> QuoteAsync(Guid userId, Guid cardId, CardPlan? requested, string? couponCode, CancellationToken ct = default, bool allowReuse = false)
     {
         static Quote Fail(string msg) => new(null, CardPlan.Sencilla, 0, 0, 0, null, msg);
 
+        var now = DateTime.UtcNow;
+        PayItem item;
         var card = await db.Cards.AsNoTracking().FirstOrDefaultAsync(c => c.Id == cardId && c.UserId == userId, ct);
-        if (card is null) return Fail("Tarjeta no encontrada.");
-        if (card.Status == CardStatus.Suspended)
+        if (card is not null)
+        {
+            item = new(card.Id, card.Product, card.Title, card.Status == CardStatus.Suspended, card.Plan,
+                card.Status == CardStatus.Published && (card.ExpiresAt is null || card.ExpiresAt > now), card.PaidAt is not null);
+        }
+        else
+        {
+            // Los ids son únicos en todo el sistema: el mismo campo sirve para pagar una invitación.
+            var inv = await db.Invitations.AsNoTracking().FirstOrDefaultAsync(i => i.Id == cardId && i.UserId == userId, ct);
+            if (inv is null) return Fail("Tarjeta no encontrada.");
+            item = new(inv.Id, Products.Invitations, inv.Title, false, inv.Plan, inv.Status == InvitationStatus.Published && InvitationPlans.IsActive(inv, now), inv.PaidAt is not null);
+            var wanted = requested ?? inv.Plan;
+            if (!Enum.IsDefined(wanted) || wanted > CardPlan.Pro) return Fail("Plan no válido.");
+            if (inv.CanvasJson is not null && !InvitationPlans.AllowsCanvas(wanted))
+                return Fail("El diseño libre en el lienzo viene en el plan Pro.");
+            var guests = await db.Guests.CountAsync(g => g.InvitationId == inv.Id, ct);
+            if (guests > InvitationPlans.GuestLimit(wanted))
+                return Fail($"Tienes {guests} invitados y el plan {wanted} admite {InvitationPlans.GuestLimit(wanted)}. Elige un plan mayor o quita invitados.");
+        }
+        if (item.Suspended)
             return Fail("Esta tarjeta está suspendida. Contacta al administrador.");
-        var plan = requested ?? card.Plan;
+        var plan = requested ?? item.CurrentPlan;
         if (!Enum.IsDefined(plan)) return Fail("Plan no válido.");
 
-        // Mientras la tarjeta esté vigente solo se puede mantener o subir de plan (no bajar).
-        var active = card.Status == CardStatus.Published && (card.ExpiresAt is null || card.ExpiresAt > DateTime.UtcNow);
-        if (active && plan < card.Plan)
-            return Fail($"Tu tarjeta ya tiene el plan {card.Plan}. Puedes renovarlo o mejorarlo.");
+        // Mientras siga vigente solo se puede mantener o subir de plan (no bajar).
+        if (item.Active && plan < item.CurrentPlan)
+            return Fail($"Ya tiene el plan {item.CurrentPlan}. Puedes renovarlo o mejorarlo.");
 
-        var now = DateTime.UtcNow;
-        var promo = (await db.PlanPromotions.AsNoTracking().FirstOrDefaultAsync(p => p.Product == card.Product && p.Plan == plan, ct)) is { } pr && pr.AppliesAt(now) ? pr : null;
+        var promo = (await db.PlanPromotions.AsNoTracking().FirstOrDefaultAsync(p => p.Product == item.Product && p.Plan == plan, ct)) is { } pr && pr.AppliesAt(now) ? pr : null;
         // Producto apagado: no se venden servicios nuevos. Quien ya pagó alguna vez puede seguir renovando.
-        if (card.PaidAt is null && !await PlanCatalog.IsSellableAsync(db, card.Product, ct))
+        if (!item.EverPaid && !await PlanCatalog.IsSellableAsync(db, item.Product, ct))
             return Fail("Este producto no está disponible por ahora.");
-        var listPrice = await PlanCatalog.PriceAsync(db, plan, card.Product, ct);
+        var listPrice = await PlanCatalog.PriceAsync(db, plan, item.Product, ct);
         if (listPrice <= 0) return Fail("Este plan no está disponible.");
         var promoPrice = promo?.Apply(listPrice) ?? listPrice;
 
@@ -55,7 +76,7 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
             if (coupon is null || !coupon.IsActive) return Fail("Ese cupón no es válido.");
             if (coupon.ExpiresAt is { } exp && exp <= now) return Fail("Ese cupón ya venció.");
             if (coupon.MaxUses is { } max && coupon.Uses >= max) return Fail("Ese cupón ya se agotó.");
-            if (coupon.Product is { } cprod && cprod != card.Product) return Fail("Ese cupón no aplica a este producto.");
+            if (coupon.Product is { } cprod && cprod != item.Product) return Fail("Ese cupón no aplica a este producto.");
             if (coupon.Plan is { } cp && cp != plan) return Fail($"Ese cupón solo aplica al plan {cp}.");
             if (!allowReuse && await db.Payments.AnyAsync(p => p.UserId == userId && p.CouponCode == code && p.Status == PaymentStatus.Paid, ct))
                 return Fail("Ya usaste ese cupón.");
@@ -64,26 +85,27 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
                 ? 0
                 : Math.Min(promoPrice, Math.Max(PlanPromotion.MinFinalCents, (int)Math.Round(promoPrice * (100 - coupon.Percent) / 100.0)));
         }
-        return new(card, plan, listPrice, promoPrice, final, coupon, null);
+        return new(item, plan, listPrice, promoPrice, final, coupon, null);
     }
 
     public async Task<CheckoutResult> CreateCheckoutAsync(Guid userId, string email, Guid cardId, CardPlan? requested, string? couponCode = null, CancellationToken ct = default, bool allowReuse = false)
     {
         var q = await QuoteAsync(userId, cardId, requested, couponCode, ct, allowReuse);
         if (q.Error is not null) return new(null, q.Error);
-        var card = q.Card!;
+        var item = q.Item!;
         var plan = q.Plan;
 
         var free = q.FinalCents == 0;
         var payment = new Payment
         {
-            CardId = card.Id,
+            CardId = item.Id,
+            Product = item.Product,
             UserId = userId,
-            CardTitle = card.Title,
+            CardTitle = item.Title,
             Provider = free ? "Coupon" : provider.Name,
             Plan = plan,
             AmountCents = q.FinalCents,
-            Months = await PlanMonthsAsync(card.Product, plan, ct),
+            Months = await PlanMonthsAsync(item.Product, plan, ct),
             CouponCode = q.Coupon?.Code,
             DiscountCents = q.Coupon is null ? 0 : q.DiscountCents,
             Currency = _opt.Currency,
@@ -99,9 +121,9 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
         }
 
         var session = await provider.CreateCheckoutAsync(new CheckoutRequest(
-            payment.Id, $"{card.Title} · Plan {plan}", payment.AmountCents, payment.Currency, email,
+            payment.Id, $"{item.Title} · Plan {plan}", payment.AmountCents, payment.Currency, email,
             SuccessUrl: $"{PublicUrl}/pago/exito?payment={payment.Id}",
-            CancelUrl: $"{PublicUrl}/dashboard"), ct);
+            CancelUrl: $"{PublicUrl}/{(item.Product == Products.Invitations ? "invitaciones" : "dashboard")}"), ct);
 
         payment.ProviderSessionId = session.Id;
         await db.SaveChangesAsync(ct);
@@ -122,7 +144,7 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
         }
 
         var status = await db.Payments.Where(p => p.Id == paymentId).Select(p => p.Status).FirstAsync(ct);
-        return new(status, payment.CardId);
+        return new(status, payment.CardId, payment.Product);
     }
 
     public async Task HandleWebhookAsync(WebhookResult result, CancellationToken ct = default)
@@ -186,13 +208,18 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
     private async Task ApplyPaidAsync(Guid paymentId, CancellationToken ct, bool sendEmails = true)
     {
         var payment = await db.Payments.AsNoTracking().FirstAsync(p => p.Id == paymentId, ct);
-        var card = await db.Cards.FirstOrDefaultAsync(c => c.Id == payment.CardId, ct);
-        if (card is null) return;
+        Card? card = null;
+        Invitation? inv = null;
+        if (payment.Product == Products.Invitations) inv = await db.Invitations.FirstOrDefaultAsync(i => i.Id == payment.CardId, ct);
+        else card = await db.Cards.FirstOrDefaultAsync(c => c.Id == payment.CardId, ct);
+        if (card is null && inv is null) return;
 
         var now = DateTime.UtcNow;
+        var currentEnd = card?.ExpiresAt ?? inv?.ExpiresAt;
+        var published = card is not null ? card.Status == CardStatus.Published : inv!.Status == InvitationStatus.Published;
         // Renovar antes de vencer suma meses al periodo vigente en lugar de perder los días restantes.
-        var start = card.ExpiresAt is { } e && e > now ? e : now;
-        var renewing = card.ExpiresAt is { } cur && cur > now && card.Status == CardStatus.Published;
+        var start = currentEnd is { } e && e > now ? e : now;
+        var renewing = currentEnd is { } cur && cur > now && published;
         var end = start.AddMonths(payment.Months);
 
         var claimed = await db.Payments.Where(p => p.Id == paymentId && p.Status == PaymentStatus.Pending)
@@ -217,7 +244,20 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
         if (payment.CouponCode is { } used)
             await db.Coupons.Where(c => c.Code == used).ExecuteUpdateAsync(s => s.SetProperty(c => c.Uses, c => c.Uses + 1), ct);
 
-        var firstPublish = card.PaidAt is null && card.Status != CardStatus.Suspended;
+        if (inv is not null)
+        {
+            var firstInv = inv.PaidAt is null;
+            inv.PaidAt ??= now;
+            inv.ExpiresAt = end;
+            inv.Plan = renewing ? (CardPlan)Math.Max((int)inv.Plan, (int)payment.Plan) : payment.Plan;
+            inv.Status = InvitationStatus.Published;
+            inv.UpdatedAt = now;
+            await db.SaveChangesAsync(ct);
+            if (sendEmails) await notify.PaymentPaidAsync(paymentId, firstInv);
+            return;
+        }
+
+        var firstPublish = card!.PaidAt is null && card.Status != CardStatus.Suspended;
         card.PaidAt ??= now;
         card.ExpiresAt = end;
         // Vigente: nunca baja de plan. Vencida: arranca con el plan que acaba de pagar.

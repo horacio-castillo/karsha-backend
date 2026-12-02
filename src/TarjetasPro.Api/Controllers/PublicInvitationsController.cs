@@ -89,8 +89,10 @@ public class PublicInvitationsController(AppDbContext db) : ControllerBase
     private Task<Invitation?> Load(string slug)
     {
         var normalized = SlugRules.Normalize(slug);
+        var now = DateTime.UtcNow;
         return db.Invitations.Include(i => i.Template)
             .FirstOrDefaultAsync(i => i.Slug == normalized && i.Status == InvitationStatus.Published
+                && i.ExpiresAt != null && i.ExpiresAt > now
                 && db.Users.Any(u => u.Id == i.UserId && u.IsActive));
     }
 }

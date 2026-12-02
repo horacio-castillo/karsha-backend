@@ -410,7 +410,7 @@ public class AdminController(AppDbContext db, DriveStorageService drive, IOption
     }
 
     private static string CardLikeOrCards(string? product) =>
-        Products.IsCardLike((product ?? "").Trim().ToLowerInvariant()) ? product!.Trim().ToLowerInvariant() : Products.Cards;
+        Products.IsCardLike((product ?? "").Trim().ToLowerInvariant()) || (product ?? "").Trim().ToLowerInvariant() == Products.Invitations ? product!.Trim().ToLowerInvariant() : Products.Cards;
 
     private static string? Validate(CouponRequest r, Coupon c)
     {
@@ -420,7 +420,7 @@ public class AdminController(AppDbContext db, DriveStorageService drive, IOption
         if (r.Percent is < 1 or > 100) return "El descuento debe estar entre 1 y 100 %.";
         if (r.Plan is { } p && !Enum.IsDefined(p)) return "Plan no válido.";
         var prodKey = string.IsNullOrWhiteSpace(r.Product) ? null : r.Product.Trim().ToLowerInvariant();
-        if (prodKey is not null && !Products.IsCardLike(prodKey)) return "Producto no válido.";
+        if (prodKey is not null && !Products.IsCardLike(prodKey) && prodKey != Products.Invitations) return "Producto no válido.";
         if (r.MaxUses is < 1) return "El límite de usos debe ser de al menos 1.";
         c.Code = code;
         c.Percent = r.Percent;

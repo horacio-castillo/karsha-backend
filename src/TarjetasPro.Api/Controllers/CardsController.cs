@@ -39,7 +39,8 @@ public class CardsController(AppDbContext db, IConfiguration config, IOptions<Pa
     [HttpGet("config")]
     public async Task<IActionResult> Config(string? product)
     {
-        var prod = Products.IsCardLike((product ?? "").Trim().ToLowerInvariant()) ? product!.Trim().ToLowerInvariant() : Products.Cards;
+        var wanted = (product ?? "").Trim().ToLowerInvariant();
+        var prod = Products.IsCardLike(wanted) || wanted == Products.Invitations ? wanted : Products.Cards;
         var now = DateTime.UtcNow;
         var promos = (await db.PlanPromotions.AsNoTracking().Where(x => x.Product == prod).ToListAsync()).Where(p => p.AppliesAt(now)).ToDictionary(p => p.Plan);
         var settings = (await db.PlanSettings.AsNoTracking()

@@ -65,7 +65,7 @@ public class PaymentsController(PaymentService service, AppDbContext db, IOption
     public async Task<IActionResult> Confirm(Guid id, CancellationToken ct)
     {
         var result = await service.ConfirmAsync(id, UserId, ct);
-        return result is null ? NotFound() : Ok(new { status = result.Status.ToString(), cardId = result.CardId });
+        return result is null ? NotFound() : Ok(new { status = result.Status.ToString(), cardId = result.CardId, product = result.Product });
     }
 
     [HttpGet]
@@ -113,6 +113,7 @@ public class PaymentsController(PaymentService service, AppDbContext db, IOption
             customerEmail = u?.Email ?? "",
             card = p.CardTitle,
             plan = p.Plan.ToString(),
+            product = p.Product,
             periodStart = p.PaidAt,
             periodEnd = p.PeriodEnd,
             months,

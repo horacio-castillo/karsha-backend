@@ -22,6 +22,12 @@ public class Invitation
     /// <summary>Secciones de la página del evento (cuenta regresiva, lugares, regalos…). JSON de InvitationSections.</summary>
     public string? SectionsJson { get; set; }
     public InvitationStatus Status { get; set; } = InvitationStatus.Draft;
+    /// <summary>Plan contratado (Sencilla, Media o Pro). Define cuántos invitados admite.</summary>
+    public CardPlan Plan { get; set; } = CardPlan.Sencilla;
+    /// <summary>Primera vez que se pagó. Sin pago no se puede publicar.</summary>
+    public DateTime? PaidAt { get; set; }
+    /// <summary>Hasta cuándo queda publicada con lo que se pagó.</summary>
+    public DateTime? ExpiresAt { get; set; }
     /// <summary>Fecha del evento; alimenta la cuenta regresiva del panel.</summary>
     public DateTime? EventDate { get; set; }
     public bool IsDeleted { get; set; }
@@ -29,6 +35,24 @@ public class Invitation
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
     public List<Guest> Guests { get; set; } = [];
+}
+
+/// <summary>Lo que incluye cada plan de invitaciones. Los precios y textos se editan en Admin → Planes; los límites viven aquí.</summary>
+public static class InvitationPlans
+{
+    /// <summary>Invitados que admite cada plan. Sin pago vigente se permite hasta el tope del plan más alto, para que se pueda armar la lista antes de elegir plan.</summary>
+    public static int GuestLimit(CardPlan plan) => plan switch
+    {
+        CardPlan.Sencilla => 50,
+        CardPlan.Media => 150,
+        _ => 500,
+    };
+
+    /// <summary>El diseño libre en el lienzo se incluye solo en el plan más alto.</summary>
+    public static bool AllowsCanvas(CardPlan plan) => plan >= CardPlan.Pro;
+
+    /// <summary>¿Tiene un pago vigente (se puede publicar)?</summary>
+    public static bool IsActive(Invitation i, DateTime now) => i.PaidAt != null && i.ExpiresAt != null && i.ExpiresAt > now;
 }
 
 /// <summary>Persona (o familia) invitada, con su enlace personal y su respuesta.</summary>

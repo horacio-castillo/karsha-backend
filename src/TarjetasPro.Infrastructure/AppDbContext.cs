@@ -145,6 +145,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.Entity<Payment>(e =>
         {
             e.Property(p => p.CouponCode).HasMaxLength(30);
+            e.Property(p => p.Product).HasMaxLength(30).IsRequired().HasDefaultValue(Products.Cards);
             e.Property(p => p.Provider).HasMaxLength(20).IsRequired();
             e.Property(p => p.ProviderSessionId).HasMaxLength(200);
             e.HasIndex(p => p.ProviderSessionId).IsUnique();
@@ -197,6 +198,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(i => i.UserId);
             e.HasQueryFilter(i => !i.IsDeleted);
             e.Property(i => i.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(i => i.Plan).HasConversion<string>().HasMaxLength(20).HasDefaultValue(CardPlan.Sencilla);
             e.HasOne(i => i.Template).WithMany().HasForeignKey(i => i.TemplateId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<ApplicationUser>().WithMany().HasForeignKey(i => i.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(i => i.Guests).WithOne().HasForeignKey(g => g.InvitationId).OnDelete(DeleteBehavior.Cascade);
