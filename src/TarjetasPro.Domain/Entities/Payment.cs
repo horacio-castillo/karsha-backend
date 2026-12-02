@@ -38,6 +38,13 @@ public class Payment
     /// <summary>Número consecutivo del recibo; se asigna al confirmarse el pago y no cambia nunca.</summary>
     public int? ReceiptNumber { get; set; }
 
+    /// <summary>Forma de pago en español para recibos y correos (nunca el nombre interno del proveedor).</summary>
+    public string MethodName() =>
+        AmountCents == 0 || Provider == "Coupon" ? "Cupón"
+        : Provider == "Stripe" ? (MethodLabel ?? "Tarjeta")
+        : Provider is "Efectivo" or "Transferencia" or "Otro" ? Provider
+        : MethodLabel ?? "Pago de prueba";
+
     /// <summary>Folio visible del recibo, por ejemplo KR-2026-000012.</summary>
     public static string? Folio(int? number, DateTime? paidAt) =>
         number is { } n ? $"KR-{(paidAt ?? DateTime.UtcNow):yyyy}-{n:D6}" : null;

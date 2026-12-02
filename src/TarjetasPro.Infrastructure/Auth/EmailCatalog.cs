@@ -87,7 +87,7 @@ public static class EmailCatalog
         P("Guarda este correo como comprobante. También puedes descargar tu recibo desde tu panel.", "0"),
         detailsHtml: Rows(("Folio", folio), ("Tarjeta", cardTitle), ("Plan", plan), ("Monto", Money(cents)), ("Forma de pago", method), ("Fecha", Date(paidAt)),
             ("Vigente hasta", periodEnd is { } e ? Date(e) : "—")),
-        icon: "&#129534;");
+        icon: "&#129534;", centerButton: true);
 
     public static string CashPending(string fullName, string cardTitle, int cents, string? reference, string? voucherUrl, DateTime? limit, string link) => EmailTemplate.Render(
         $"Tu pago de {Money(cents)} está pendiente.",

@@ -6,12 +6,12 @@ namespace TarjetasPro.Infrastructure.Auth;
 public static class EmailTemplate
 {
     public static string Render(string preheader, string title, string introHtml, string buttonText, string link, string noteHtml,
-        string detailsHtml = "", string footer = "Recibiste este correo porque tienes una cuenta en KARSHA.", string icon = "&#9993;")
+        string detailsHtml = "", string footer = "Recibiste este correo porque tienes una cuenta en KARSHA.", string icon = "&#9993;", bool centerButton = false)
     {
         var href = WebUtility.HtmlEncode(link);
         var hasButton = !string.IsNullOrWhiteSpace(link) && !string.IsNullOrWhiteSpace(buttonText);
         var buttonRow = hasButton
-            ? $"<tr><td align=\"left\" style=\"padding:22px 32px 8px\"><a href=\"{href}\" style=\"display:inline-block;padding:14px 28px;border-radius:999px;background:#0b0f14;color:#ffffff;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;font-weight:700;text-decoration:none\">{WebUtility.HtmlEncode(buttonText)}</a></td></tr>"
+            ? $"<tr><td align=\"{(centerButton ? "center" : "left")}\" style=\"padding:22px 32px 8px\"><a href=\"{href}\" style=\"display:inline-block;padding:14px 28px;border-radius:999px;background:#0b0f14;color:#ffffff;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;font-weight:700;text-decoration:none\">{WebUtility.HtmlEncode(buttonText)}</a></td></tr>"
             : "";
         var fallback = hasButton
             ? $"<p style=\"margin:14px 0 0\">¿El botón no funciona? Copia y pega este enlace en tu navegador:<br><a href=\"{href}\" style=\"color:#0369a1;word-break:break-all\">{href}</a></p>"

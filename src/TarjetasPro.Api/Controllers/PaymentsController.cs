@@ -121,7 +121,7 @@ public class PaymentsController(PaymentService service, AppDbContext db, IOption
             couponCode = p.CouponCode,
             totalCents = p.AmountCents,
             currency = p.Currency,
-            method = p.AmountCents == 0 ? "Cupón" : p.Provider == "Stripe" ? (p.MethodLabel ?? "Stripe") : p.Provider is "Efectivo" or "Transferencia" or "Otro" ? p.Provider : "Pago de prueba",
+            method = p.MethodName(),
         });
     }
 

@@ -48,7 +48,7 @@ public class NotificationService(AppDbContext db, IEmailSender email, IConfigura
             if (p is null) return;
             var card = await db.Cards.IgnoreQueryFilters().AsNoTracking().Where(c => c.Id == p.CardId).Select(c => new { c.Slug, c.Title }).FirstOrDefaultAsync();
             var folio = Payment.Folio(p.ReceiptNumber, p.PaidAt) ?? "—";
-            await SendAsync(p.UserId, n => EmailCatalog.Receipt(n, folio, p.CardTitle, p.Plan.ToString(), p.AmountCents, p.MethodLabel ?? p.Provider, p.PaidAt ?? DateTime.UtcNow, p.PeriodEnd, $"{PublicUrl}/recibo/{p.Id}"), $"Recibo {folio} · KARSHA");
+            await SendAsync(p.UserId, n => EmailCatalog.Receipt(n, folio, p.CardTitle, p.Plan.ToString(), p.AmountCents, p.MethodName(), p.PaidAt ?? DateTime.UtcNow, p.PeriodEnd, $"{PublicUrl}/recibo/{p.Id}"), $"Recibo {folio} · KARSHA");
             if (firstPublish && card is not null)
                 await SendAsync(p.UserId, n => EmailCatalog.CardPublished(n, card.Title, $"{PublicUrl}/{card.Slug}"), "Tu tarjeta ya está publicada · KARSHA");
         }
