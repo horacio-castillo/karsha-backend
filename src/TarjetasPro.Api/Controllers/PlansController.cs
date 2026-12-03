@@ -8,7 +8,7 @@ using TarjetasPro.Infrastructure;
 
 namespace TarjetasPro.Api.Controllers;
 
-public record ProductRequest(string? Key, string? Name, string? Description, bool IsActive, int SortOrder, bool ComingSoon = false);
+public record ProductRequest(string? Key, string? Name, string? Description, bool IsActive, int SortOrder, bool ComingSoon = false, bool SellsMonthly = false, int MonthlySavePct = 80);
 public record PlanRequest(string? Product, string? Code, string? Name, string? Tagline, int PriceCents, string[]? Features, bool IsHighlighted, bool IsActive, int SortOrder, int Months = 12);
 
 /// <summary>Planes y precios por producto, administrados desde el panel.</summary>
@@ -19,10 +19,10 @@ public partial class PlansController(AppDbContext db) : ControllerBase
 {
     [GeneratedRegex("^[a-z0-9-]{2,30}$")] private static partial Regex CodeRx();
 
-    private static object Row(PlanSetting p, string productName) => new
+    private static object Row(PlanSetting p, ProductSetting? product, string productName) => new
     {
         p.Id, p.Product, ProductName = productName, p.Code,
-        Plan = p.Plan?.ToString(), p.Name, p.Tagline, p.PriceCents, p.Months, Features = p.FeatureList(),
+        Plan = p.Plan?.ToString(), p.Name, p.Tagline, p.PriceCents, p.Months, MonthlyPriceCents = product?.MonthlyCents(p.PriceCents, p.Months), Features = p.FeatureList(),
         p.IsHighlighted, p.IsActive, p.SortOrder, p.UpdatedAt,
         // Los planes ligados a un nivel del sistema (Sencilla, Media, Pro) se editan, no se borran.
         CanDelete = p.Plan is null,
@@ -39,8 +39,8 @@ public partial class PlansController(AppDbContext db) : ControllerBase
         var list = await db.PlanSettings.AsNoTracking().OrderBy(p => p.Product).ThenBy(p => p.SortOrder).ToListAsync();
         return Ok(new
         {
-            Products = products.Select(p => new { p.Key, p.Name, p.Description, p.IsActive, p.ComingSoon, p.SortOrder, IsSystem = p.Key == Products.Cards, Plans = list.Count(x => x.Product == p.Key) }),
-            Plans = list.Select(x => Row(x, names.GetValueOrDefault(x.Product, x.Product))),
+            Products = products.Select(p => new { p.Key, p.Name, p.Description, p.IsActive, p.ComingSoon, p.SortOrder, p.SellsMonthly, p.MonthlySavePct, IsSystem = p.Key == Products.Cards, Plans = list.Count(x => x.Product == p.Key) }),
+            Plans = list.Select(x => Row(x, products.FirstOrDefault(p => p.Key == x.Product), names.GetValueOrDefault(x.Product, x.Product))),
         });
     }
 
@@ -91,6 +91,11 @@ public partial class PlansController(AppDbContext db) : ControllerBase
         if (r.ComingSoon && p.Key == Products.Cards) return Bad("Tarjetas digitales no puede ir como «Próximamente»: es el producto principal.");
         p.ComingSoon = r.ComingSoon;
         p.SortOrder = r.SortOrder;
+        // Pago por mes: las invitaciones duran hasta su evento, por eso se venden en un solo pago.
+        if (r.SellsMonthly && p.Key == Products.Invitations) return Bad("Las invitaciones se venden en un solo pago.");
+        if (r.MonthlySavePct is < 1 or > 95) return Bad("El ahorro del pago anual debe ser de 1 a 95 %.");
+        p.SellsMonthly = r.SellsMonthly;
+        p.MonthlySavePct = r.MonthlySavePct;
         return null;
     }
 
@@ -107,7 +112,7 @@ public partial class PlansController(AppDbContext db) : ControllerBase
         if (Apply(p, r) is { } error) return error;
         db.PlanSettings.Add(p);
         await db.SaveChangesAsync();
-        return Ok(Row(p, await NameOf(p.Product)));
+        return Ok(Row(p, await db.ProductSettings.AsNoTracking().FirstOrDefaultAsync(x => x.Key == p.Product), await NameOf(p.Product)));
     }
 
     [HttpPut("{id:guid}")]
@@ -117,7 +122,7 @@ public partial class PlansController(AppDbContext db) : ControllerBase
         if (p is null) return NotFound();
         if (Apply(p, r) is { } error) return error;
         await db.SaveChangesAsync();
-        return Ok(Row(p, await NameOf(p.Product)));
+        return Ok(Row(p, await db.ProductSettings.AsNoTracking().FirstOrDefaultAsync(x => x.Key == p.Product), await NameOf(p.Product)));
     }
 
     [HttpDelete("{id:guid}")]

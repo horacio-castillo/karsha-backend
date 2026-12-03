@@ -11,8 +11,9 @@ using TarjetasPro.Infrastructure.Payments;
 
 namespace TarjetasPro.Api.Controllers;
 
-public record CheckoutRequestDto(Guid CardId, CardPlan? Plan = null, string? Coupon = null);
-public record QuoteRequestDto(Guid CardId, CardPlan? Plan = null, string? Coupon = null);
+/// <param name="Monthly">Pagar un mes al precio mensual en lugar del año.</param>
+public record CheckoutRequestDto(Guid CardId, CardPlan? Plan = null, string? Coupon = null, bool Monthly = false);
+public record QuoteRequestDto(Guid CardId, CardPlan? Plan = null, string? Coupon = null, bool Monthly = false);
 
 [ApiController]
 [Route("api/payments")]
@@ -31,7 +32,7 @@ public class PaymentsController(PaymentService service, AppDbContext db, IOption
         try
         {
             var email = User.FindFirstValue("email") ?? "";
-            var result = await service.CreateCheckoutAsync(UserId, email, r.CardId, r.Plan, r.Coupon, ct, CanReuseCoupons);
+            var result = await service.CreateCheckoutAsync(UserId, email, r.CardId, r.Plan, r.Coupon, ct, CanReuseCoupons, r.Monthly);
             return result.Error is not null ? BadRequest(new { errors = new[] { result.Error } }) : Ok(new { url = result.Url });
         }
         catch (Exception ex) when (ex is StripeException or InvalidOperationException)
@@ -46,7 +47,7 @@ public class PaymentsController(PaymentService service, AppDbContext db, IOption
     [Authorize(Policy = Permissions.CardsEditOwn)]
     public async Task<IActionResult> Quote(QuoteRequestDto r, CancellationToken ct)
     {
-        var q = await service.QuoteAsync(UserId, r.CardId, r.Plan, r.Coupon, ct, CanReuseCoupons);
+        var q = await service.QuoteAsync(UserId, r.CardId, r.Plan, r.Coupon, ct, CanReuseCoupons, r.Monthly);
         if (q.Error is not null) return BadRequest(new { errors = new[] { q.Error } });
         return Ok(new
         {
@@ -55,6 +56,7 @@ public class PaymentsController(PaymentService service, AppDbContext db, IOption
             discountCents = q.DiscountCents,
             percent = q.Coupon?.Percent,
             free = q.FinalCents == 0,
+            monthly = q.Monthly,
             currency = options.Value.Currency,
         });
     }

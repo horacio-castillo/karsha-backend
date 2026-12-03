@@ -46,13 +46,16 @@ public class CardsController(AppDbContext db, IConfiguration config, IOptions<Pa
         var settings = (await db.PlanSettings.AsNoTracking()
             .Where(p => p.Product == prod && p.Plan != null && p.IsActive)
             .OrderBy(p => p.SortOrder).ToListAsync());
+        // Precio de un mes si el Admin activó el pago mensual para este producto.
+        var sale = await db.ProductSettings.AsNoTracking().FirstOrDefaultAsync(p => p.Key == prod);
+        int? Monthly(PlanSetting ps) => sale?.MonthlyCents(ps.PriceCents, ps.Months);
         PlanInfo Plan(PlanSetting ps)
         {
             var plan = ps.Plan!.Value;
             if (!promos.TryGetValue(plan, out var promo))
-                return new(plan.ToString(), ps.Name, ps.PriceCents, ps.FeatureList(), ps.PriceCents, null, null, ps.Tagline, ps.IsHighlighted, ps.Months);
+                return new(plan.ToString(), ps.Name, ps.PriceCents, ps.FeatureList(), ps.PriceCents, null, null, ps.Tagline, ps.IsHighlighted, ps.Months, Monthly(ps));
             return new(plan.ToString(), ps.Name, promo.Apply(ps.PriceCents), ps.FeatureList(), ps.PriceCents,
-                string.IsNullOrWhiteSpace(promo.Label) ? "Promoción" : promo.Label, promo.EndsAt, ps.Tagline, ps.IsHighlighted, ps.Months);
+                string.IsNullOrWhiteSpace(promo.Label) ? "Promoción" : promo.Label, promo.EndsAt, ps.Tagline, ps.IsHighlighted, ps.Months, Monthly(ps));
         }
 
         return Ok(new CardsConfig(MaxCards, payments.Value.Provider, payments.Value.Currency, settings.Select(s => s.Months).DefaultIfEmpty(payments.Value.Months).Max(),

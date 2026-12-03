@@ -15,7 +15,8 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
     private string PublicUrl => (config["App:PublicUrl"] ?? "http://localhost:4200").TrimEnd('/');
 
     /// <summary>Precio que pagará el cliente. Siempre se calcula en el servidor, nunca viene del cliente.</summary>
-    public record Quote(PayItem? Item, CardPlan Plan, int ListCents, int PromoCents, int FinalCents, Coupon? Coupon, string? Error)
+    /// <param name="Monthly">Se paga un solo mes al precio mensual del plan, en lugar del periodo normal.</param>
+    public record Quote(PayItem? Item, CardPlan Plan, int ListCents, int PromoCents, int FinalCents, Coupon? Coupon, string? Error, bool Monthly = false)
     {
         public int DiscountCents => PromoCents - FinalCents;
     }
@@ -24,7 +25,8 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
     public record PayItem(Guid Id, string Product, string Title, bool Suspended, CardPlan CurrentPlan, bool Active, bool EverPaid);
 
     /// <param name="allowReuse">Solo administradores: pueden usar el mismo cupón en varios pagos. Un cliente, una sola vez.</param>
-    public async Task<Quote> QuoteAsync(Guid userId, Guid cardId, CardPlan? requested, string? couponCode, CancellationToken ct = default, bool allowReuse = false)
+    /// <param name="monthly">Pagar un mes en lugar del año. Solo si el producto se vende por mes (lo decide el Admin en Productos).</param>
+    public async Task<Quote> QuoteAsync(Guid userId, Guid cardId, CardPlan? requested, string? couponCode, CancellationToken ct = default, bool allowReuse = false, bool monthly = false)
     {
         static Quote Fail(string msg) => new(null, CardPlan.Sencilla, 0, 0, 0, null, msg);
 
@@ -65,7 +67,15 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
         // Producto apagado: no se venden servicios nuevos. Quien ya pagó alguna vez puede seguir renovando.
         if (!item.EverPaid && !await PlanCatalog.IsSellableAsync(db, item.Product, ct))
             return Fail("Este producto no está disponible por ahora.");
-        var listPrice = await PlanCatalog.PriceAsync(db, plan, item.Product, ct);
+        int listPrice;
+        if (monthly)
+        {
+            listPrice = await PlanCatalog.MonthlyPriceAsync(db, plan, item.Product, ct) ?? 0;
+            if (listPrice <= 0) return Fail("Este producto se vende solo por año.");
+            // Las promociones son del precio anual; el mes se cobra a su precio.
+            promo = null;
+        }
+        else listPrice = await PlanCatalog.PriceAsync(db, plan, item.Product, ct);
         if (listPrice <= 0) return Fail("Este plan no está disponible.");
         var promoPrice = promo?.Apply(listPrice) ?? listPrice;
 
@@ -88,12 +98,12 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
                 ? 0
                 : Math.Min(promoPrice, Math.Max(PlanPromotion.MinFinalCents, (int)Math.Round(promoPrice * (100 - coupon.Percent) / 100.0)));
         }
-        return new(item, plan, listPrice, promoPrice, final, coupon, null);
+        return new(item, plan, listPrice, promoPrice, final, coupon, null, monthly);
     }
 
-    public async Task<CheckoutResult> CreateCheckoutAsync(Guid userId, string email, Guid cardId, CardPlan? requested, string? couponCode = null, CancellationToken ct = default, bool allowReuse = false)
+    public async Task<CheckoutResult> CreateCheckoutAsync(Guid userId, string email, Guid cardId, CardPlan? requested, string? couponCode = null, CancellationToken ct = default, bool allowReuse = false, bool monthly = false)
     {
-        var q = await QuoteAsync(userId, cardId, requested, couponCode, ct, allowReuse);
+        var q = await QuoteAsync(userId, cardId, requested, couponCode, ct, allowReuse, monthly);
         if (q.Error is not null) return new(null, q.Error);
         var item = q.Item!;
         var plan = q.Plan;
@@ -108,7 +118,7 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
             Provider = free ? "Coupon" : provider.Name,
             Plan = plan,
             AmountCents = q.FinalCents,
-            Months = await PlanMonthsAsync(item.Product, plan, ct),
+            Months = q.Monthly ? 1 : await PlanMonthsAsync(item.Product, plan, ct),
             CouponCode = q.Coupon?.Code,
             DiscountCents = q.Coupon is null ? 0 : q.DiscountCents,
             Currency = _opt.Currency,

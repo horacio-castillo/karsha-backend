@@ -12,6 +12,24 @@ public class ProductSetting
     /// <summary>Visible para los clientes pero deshabilitado: se muestra como «Próximamente» y no admite altas ni pagos.</summary>
     public bool ComingSoon { get; set; }
     public int SortOrder { get; set; }
+
+    /// <summary>Además del pago normal de cada plan, se puede pagar un solo mes (cobro único, sin cargo automático). Nunca en invitaciones.</summary>
+    public bool SellsMonthly { get; set; }
+    /// <summary>Cuánto se ahorra con el pago normal frente a pagar mes a mes (1–95 %). El precio mensual de cada plan sale de aquí.</summary>
+    public int MonthlySavePct { get; set; } = 80;
+
+    /// <summary>Precio mensual mínimo: por debajo la comisión del cobro se come el pago.</summary>
+    public const int MinMonthlyCents = 4000;
+
+    /// <summary>Precio de un mes para un plan: lo que cuesta un mes del plan normal ÷ (1 − ahorro),
+    /// redondeado al peso hacia arriba y nunca menos de $40. Ej.: $800 al año con 80 % → $334 al mes.</summary>
+    public int? MonthlyCents(int priceCents, int months)
+    {
+        if (!SellsMonthly || priceCents <= 0 || Key == Products.Invitations) return null;
+        var perMonth = priceCents / (double)Math.Max(1, months);
+        var raw = perMonth / ((100 - Math.Clamp(MonthlySavePct, 1, 95)) / 100.0);
+        return Math.Max(MinMonthlyCents, (int)Math.Ceiling(raw / 100) * 100);
+    }
 }
 
 /// <summary>Claves de los productos que el sistema ya sabe cobrar.</summary>
