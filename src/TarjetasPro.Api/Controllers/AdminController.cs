@@ -81,6 +81,55 @@ public class AdminController(AppDbContext db, DriveStorageService drive, IOption
         return Ok(new Paged<object>(rows, total, pg, size));
     }
 
+    /// <summary>Todas las invitaciones, con filtros por estado, dueño y texto. Solo lectura: lo que se edita lo edita su dueño.</summary>
+    [HttpGet("invitations")]
+    public async Task<IActionResult> Invitations(string? status, Guid? userId, string? search, int? page, int? pageSize, string? sort = null, string? dir = null)
+    {
+        var (pg, size) = Paged<object>.Normalize(page, pageSize);
+        var q = db.Invitations.AsNoTracking().AsQueryable();
+        if (Enum.TryParse<InvitationStatus>(status, out var st)) q = q.Where(i => i.Status == st);
+        if (userId is not null) q = q.Where(i => i.UserId == userId);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim();
+            q = q.Where(i => i.Title.Contains(s) || i.Slug.Contains(s));
+        }
+
+        var total = await q.CountAsync();
+        var desc = Sorting.IsDesc(dir);
+        var ordered = sort switch
+        {
+            "title" => q.By(desc, i => i.Title),
+            "owner" => q.By(desc, i => db.Users.Where(u => u.Id == i.UserId).Select(u => u.FullName).FirstOrDefault()),
+            "status" => q.By(desc, i => i.Status),
+            "plan" => q.By(desc, i => i.Plan),
+            "event" => q.ByEmptyLast(desc, i => i.EventDate == null, i => i.EventDate),
+            "expires" => q.ByEmptyLast(desc, i => i.ExpiresAt == null, i => i.ExpiresAt),
+            "guests" => q.By(desc, i => db.Guests.Count(g => g.InvitationId == i.Id)),
+            "updated" => q.By(desc, i => i.UpdatedAt),
+            _ => q.OrderByDescending(i => i.UpdatedAt),
+        };
+        var rows = await ordered.ThenBy(i => i.Id).Skip((pg - 1) * size).Take(size)
+            .Select(i => new
+            {
+                i.Id,
+                i.Title,
+                i.Slug,
+                Status = i.Status.ToString(),
+                Plan = i.Plan.ToString(),
+                i.PaidAt,
+                i.ExpiresAt,
+                i.EventDate,
+                i.UpdatedAt,
+                OwnerId = i.UserId,
+                Owner = db.Users.Where(u => u.Id == i.UserId).Select(u => u.Email).FirstOrDefault(),
+                OwnerName = db.Users.Where(u => u.Id == i.UserId).Select(u => u.FullName).FirstOrDefault(),
+                Guests = db.Guests.Count(g => g.InvitationId == i.Id),
+                Confirmed = db.Guests.Where(g => g.InvitationId == i.Id && g.Status == GuestStatus.Confirmed).Sum(g => (int?)g.ConfirmedPasses) ?? 0,
+            }).ToListAsync();
+        return Ok(new Paged<object>(rows, total, pg, size));
+    }
+
     /// <summary>Cuánta gente está navegando ahora (en memoria; tú no cuentas). Para decidir si conviene publicar.</summary>
     [HttpGet("online")]
     public IActionResult Online([FromServices] TarjetasPro.Api.Presence.PresenceTracker presence)
@@ -590,15 +639,21 @@ public class AdminController(AppDbContext db, DriveStorageService drive, IOption
             p.ReceiptNumber,
             Card = p.CardTitle,
             p.CardId,
-            Slug = db.Cards.Where(c => c.Id == p.CardId).Select(c => c.Slug).FirstOrDefault(),
-            // Sin estado = la tarjeta ya no existe. Con estado distinto de Published, el panel ofrece la vista previa.
-            CardStatus = db.Cards.Where(c => c.Id == p.CardId).Select(c => c.Status.ToString()).FirstOrDefault(),
+            p.Product,
+            // El id de lo pagado es de una tarjeta, menú o catálogo, o de una invitación (según el producto).
+            Slug = p.Product == Products.Invitations
+                ? db.Invitations.Where(i => i.Id == p.CardId).Select(i => i.Slug).FirstOrDefault()
+                : db.Cards.Where(c => c.Id == p.CardId).Select(c => c.Slug).FirstOrDefault(),
+            // Sin estado = ya no existe. Con estado distinto de Published, el panel ofrece la vista previa (solo tarjetas).
+            CardStatus = p.Product == Products.Invitations
+                ? db.Invitations.Where(i => i.Id == p.CardId).Select(i => i.Status.ToString()).FirstOrDefault()
+                : db.Cards.Where(c => c.Id == p.CardId).Select(c => c.Status.ToString()).FirstOrDefault(),
             Owner = db.Users.Where(u => u.Id == p.UserId).Select(u => u.Email).FirstOrDefault(),
         }).ToListAsync();
         var items = rows.Select(r => new
         {
             r.Id, r.Status, r.Provider, r.MethodLabel, r.OxxoReference, r.VoucherUrl, r.VoucherExpiresAt, r.AmountCents, r.Currency, r.CreatedAt, r.PaidAt, r.PeriodEnd, r.CouponCode,
-            Folio = Payment.Folio(r.ReceiptNumber, r.PaidAt), r.Card, r.CardId, r.Slug, r.CardStatus, r.Owner,
+            Folio = Payment.Folio(r.ReceiptNumber, r.PaidAt), r.Card, r.CardId, r.Product, r.Slug, r.CardStatus, r.Owner,
         }).ToList();
         return Ok(new Paged<object>(items, total, pg, size));
     }

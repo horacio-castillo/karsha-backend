@@ -30,6 +30,11 @@ public class Invitation
     public DateTime? ExpiresAt { get; set; }
     /// <summary>Fecha del evento; alimenta la cuenta regresiva del panel.</summary>
     public DateTime? EventDate { get; set; }
+    /// <summary>Vencimiento del que ya se mandó aviso de «por vencer» (para no repetirlo) y el escalón enviado: 7 o 1 día.</summary>
+    public DateTime? ExpiryNoticeFor { get; set; }
+    public int ExpiryNoticeDays { get; set; }
+    /// <summary>Vencimiento del que ya se avisó que «venció».</summary>
+    public DateTime? ExpiredNoticeFor { get; set; }
     public bool IsDeleted { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
@@ -40,6 +45,16 @@ public class Invitation
 /// <summary>Lo que incluye cada plan de invitaciones. Los precios y textos se editan en Admin → Planes; los límites viven aquí.</summary>
 public static class InvitationPlans
 {
+    /// <summary>La invitación sigue abierta hasta unos días después del evento, aunque el plan pagado dure menos.</summary>
+    public const int GraceDaysAfterEvent = 7;
+
+    /// <summary>Fin de vigencia al pagar: lo que se compró, pero nunca antes del evento (más unos días de gracia). Así el enlace no se cierra antes de la fiesta.</summary>
+    public static DateTime CoverEvent(DateTime paidEnd, DateTime? eventDate) =>
+        eventDate is { } e && e.AddDays(GraceDaysAfterEvent) > paidEnd ? e.AddDays(GraceDaysAfterEvent) : paidEnd;
+
+    /// <summary>El evento ya pasó (con un día de margen por zonas horarias): ya no se reciben confirmaciones.</summary>
+    public static bool EventPassed(DateTime? eventDate, DateTime now) => eventDate is { } e && e.AddDays(1) <= now;
+
     /// <summary>Invitados que admite cada plan. Sin pago vigente se permite hasta el tope del plan más alto, para que se pueda armar la lista antes de elegir plan.</summary>
     public static int GuestLimit(CardPlan plan) => plan switch
     {

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TarjetasPro.Application.Invitations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using TarjetasPro.Domain.Entities;
@@ -41,6 +42,8 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
             var inv = await db.Invitations.AsNoTracking().FirstOrDefaultAsync(i => i.Id == cardId && i.UserId == userId, ct);
             if (inv is null) return Fail("Tarjeta no encontrada.");
             item = new(inv.Id, Products.Invitations, inv.Title, false, inv.Plan, inv.Status == InvitationStatus.Published && InvitationPlans.IsActive(inv, now), inv.PaidAt is not null);
+            // Pagar publica la invitación: antes de cobrar se revisa que no salga en blanco.
+            if (PublishRules.Message(inv, "pagar") is { } incomplete) return Fail(incomplete);
             var wanted = requested ?? inv.Plan;
             if (!Enum.IsDefined(wanted) || wanted > CardPlan.Pro) return Fail("Plan no válido.");
             if (inv.CanvasJson is not null && !InvitationPlans.AllowsCanvas(wanted))
@@ -221,6 +224,8 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
         var start = currentEnd is { } e && e > now ? e : now;
         var renewing = currentEnd is { } cur && cur > now && published;
         var end = start.AddMonths(payment.Months);
+        // Una invitación no debe cerrarse antes de su evento: si el plan se queda corto, la vigencia llega hasta unos días después de la fiesta.
+        if (inv is not null) end = InvitationPlans.CoverEvent(end, inv.EventDate);
 
         var claimed = await db.Payments.Where(p => p.Id == paymentId && p.Status == PaymentStatus.Pending)
             .ExecuteUpdateAsync(s => s

@@ -39,18 +39,39 @@ public class NotificationService(AppDbContext db, IEmailSender email, IConfigura
     public Task<bool> SecurityChangedAsync(Guid userId, string what) =>
         SendAsync(userId, n => EmailCatalog.SecurityNotice(n, what, DateTime.UtcNow, $"{PublicUrl}/olvide-contrasena"), EmailCatalog.SecuritySubject);
 
-    /// <summary>Recibo del pago y, si es la primera vez que se publica, el aviso de «tarjeta publicada».</summary>
+    /// <summary>Dónde edita el cliente lo que compró (el panel de la invitación, el editor del catálogo, el lienzo…).</summary>
+    private string EditUrl(string product, Guid id, bool canvas) => product switch
+    {
+        Products.Invitations => $"{PublicUrl}/invitaciones/{id}/panel",
+        Products.Catalog => canvas ? $"{PublicUrl}/catalogos/{id}/lienzo" : $"{PublicUrl}/catalogos/{id}",
+        _ => canvas ? $"{PublicUrl}/tarjetas/{id}/lienzo" : $"{PublicUrl}/tarjetas/{id}",
+    };
+
+    /// <summary>Recibo del pago y, si es la primera vez que se publica, el aviso de «ya está publicada».</summary>
     public async Task PaymentPaidAsync(Guid paymentId, bool firstPublish)
     {
         try
         {
             var p = await db.Payments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == paymentId);
             if (p is null) return;
-            var card = await db.Cards.IgnoreQueryFilters().AsNoTracking().Where(c => c.Id == p.CardId).Select(c => new { c.Slug, c.Title }).FirstOrDefaultAsync();
+            var k = ProductKind.Of(p.Product);
             var folio = Payment.Folio(p.ReceiptNumber, p.PaidAt) ?? "—";
-            await SendAsync(p.UserId, n => EmailCatalog.Receipt(n, folio, p.CardTitle, p.Plan.ToString(), p.AmountCents, p.MethodName(), p.PaidAt ?? DateTime.UtcNow, p.PeriodEnd, $"{PublicUrl}/recibo/{p.Id}"), $"Recibo {folio} · KARSHA");
-            if (firstPublish && card is not null)
-                await SendAsync(p.UserId, n => EmailCatalog.CardPublished(n, card.Title, $"{PublicUrl}/{card.Slug}"), "Tu tarjeta ya está publicada · KARSHA");
+            await SendAsync(p.UserId, n => EmailCatalog.Receipt(n, folio, p.CardTitle, p.Plan.ToString(), p.AmountCents, p.MethodName(), p.PaidAt ?? DateTime.UtcNow, p.PeriodEnd, $"{PublicUrl}/recibo/{p.Id}", p.Product), $"Recibo {folio} · KARSHA");
+            if (!firstPublish) return;
+            // Lo que se ve al publicar: la página pública de la tarjeta, o el panel de la invitación (ahí están los enlaces de cada invitado).
+            string? title = null, url = null;
+            if (p.Product == Products.Invitations)
+            {
+                var inv = await db.Invitations.IgnoreQueryFilters().AsNoTracking().Where(i => i.Id == p.CardId).Select(i => new { i.Id, i.Title }).FirstOrDefaultAsync();
+                if (inv is not null) { title = inv.Title; url = EditUrl(Products.Invitations, inv.Id, false); }
+            }
+            else
+            {
+                var card = await db.Cards.IgnoreQueryFilters().AsNoTracking().Where(c => c.Id == p.CardId).Select(c => new { c.Slug, c.Title }).FirstOrDefaultAsync();
+                if (card is not null) { title = card.Title; url = $"{PublicUrl}/{card.Slug}"; }
+            }
+            if (title is not null && url is not null)
+                await SendAsync(p.UserId, n => EmailCatalog.CardPublished(n, title, url, p.Product), $"Tu {k.Noun} ya está {k.Published} · KARSHA");
         }
         catch (Exception ex) { logger.LogError(ex, "Aviso de pago {PaymentId}", paymentId); await syslog.ErrorAsync("correo", ex, "Aviso de pago"); }
     }
@@ -60,14 +81,15 @@ public class NotificationService(AppDbContext db, IEmailSender email, IConfigura
     {
         var p = await db.Payments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == paymentId);
         if (p is null || p.Status != PaymentStatus.Pending) return;
-        await SendAsync(p.UserId, n => EmailCatalog.CashPending(n, p.CardTitle, p.AmountCents, p.OxxoReference, p.VoucherUrl, p.VoucherExpiresAt, $"{PublicUrl}/pagos"), "Tu pago está pendiente · KARSHA");
+        await SendAsync(p.UserId, n => EmailCatalog.CashPending(n, p.CardTitle, p.AmountCents, p.OxxoReference, p.VoucherUrl, p.VoucherExpiresAt, $"{PublicUrl}/pagos", p.Product), "Tu pago está pendiente · KARSHA");
     }
 
     public async Task PaymentFailedAsync(Guid paymentId)
     {
         var p = await db.Payments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == paymentId);
         if (p is null) return;
-        await SendAsync(p.UserId, n => EmailCatalog.PaymentFailed(n, p.CardTitle, p.AmountCents, p.Product == Products.Invitations ? $"{PublicUrl}/invitaciones" : $"{PublicUrl}/tarjetas/{p.CardId}"), "No se completó tu pago · KARSHA");
+        var canvas = p.Product != Products.Invitations && await db.Cards.IgnoreQueryFilters().AsNoTracking().AnyAsync(c => c.Id == p.CardId && c.CanvasJson != null);
+        await SendAsync(p.UserId, n => EmailCatalog.PaymentFailed(n, p.CardTitle, p.AmountCents, p.Product == Products.Invitations ? $"{PublicUrl}/invitaciones" : EditUrl(p.Product, p.CardId, canvas)), "No se completó tu pago · KARSHA");
     }
 
     /// <param name="what">Ej. «tu tarjeta Despacho» o «tu cuenta».</param>
@@ -91,8 +113,9 @@ public class NotificationService(AppDbContext db, IEmailSender email, IConfigura
             var left = Math.Max(1, (int)Math.Ceiling((c.ExpiresAt!.Value - now).TotalDays));
             var stage = left <= 1 ? 1 : 7;
             if (c.ExpiryNoticeFor == c.ExpiresAt && c.ExpiryNoticeDays <= stage) continue;
-            await SendAsync(c.UserId, n => EmailCatalog.ExpiringSoon(n, c.Title, c.ExpiresAt!.Value, left, $"{PublicUrl}/tarjetas/{c.Id}"),
-                $"Tu tarjeta vence {(left <= 1 ? "mañana" : $"en {left} días")} · KARSHA");
+            var k = ProductKind.Of(c.Product);
+            await SendAsync(c.UserId, n => EmailCatalog.ExpiringSoon(n, c.Title, c.ExpiresAt!.Value, left, EditUrl(c.Product, c.Id, c.CanvasJson != null), c.Product),
+                $"Tu {k.Noun} vence {(left <= 1 ? "mañana" : $"en {left} días")} · KARSHA");
             c.ExpiryNoticeFor = c.ExpiresAt;
             c.ExpiryNoticeDays = stage;
             changed = true;
@@ -106,9 +129,40 @@ public class NotificationService(AppDbContext db, IEmailSender email, IConfigura
         {
             // Solo se avisa de las recién vencidas. Las viejas se marcan sin enviar nada: así, al activar este servicio, nadie recibe avisos de tarjetas que vencieron hace meses.
             if (c.ExpiresAt >= now.AddDays(-3))
-                await SendAsync(c.UserId, n => EmailCatalog.Expired(n, c.Title, $"{PublicUrl}/tarjetas/{c.Id}"), "Tu tarjeta venció · KARSHA");
+                await SendAsync(c.UserId, n => EmailCatalog.Expired(n, c.Title, EditUrl(c.Product, c.Id, c.CanvasJson != null), c.Product), $"Tu {ProductKind.Of(c.Product).Noun} venció · KARSHA");
             c.ExpiredNoticeFor = c.ExpiresAt;
         }
         if (expired.Count > 0) await db.SaveChangesAsync(ct);
+
+        await InvitationExpiryNoticesAsync(now, ct);
+    }
+
+    /// <summary>Lo mismo para las invitaciones: aviso 7 y 1 día antes de que venza el plan y otro cuando se cierra, para que el anfitrión renueve antes de que sus invitados encuentren el enlace cerrado.</summary>
+    private async Task InvitationExpiryNoticesAsync(DateTime now, CancellationToken ct)
+    {
+        var soon = await db.Invitations.Where(i => i.Status == InvitationStatus.Published && i.ExpiresAt != null && i.ExpiresAt > now && i.ExpiresAt <= now.AddDays(7))
+            .OrderBy(i => i.ExpiresAt).Take(300).ToListAsync(ct);
+        foreach (var i in soon)
+        {
+            var left = Math.Max(1, (int)Math.Ceiling((i.ExpiresAt!.Value - now).TotalDays));
+            var stage = left <= 1 ? 1 : 7;
+            if (i.ExpiryNoticeFor == i.ExpiresAt && i.ExpiryNoticeDays <= stage) continue;
+            await SendAsync(i.UserId, n => EmailCatalog.ExpiringSoon(n, i.Title, i.ExpiresAt!.Value, left, EditUrl(Products.Invitations, i.Id, false), Products.Invitations),
+                $"Tu invitación vence {(left <= 1 ? "mañana" : $"en {left} días")} · KARSHA");
+            i.ExpiryNoticeFor = i.ExpiresAt;
+            i.ExpiryNoticeDays = stage;
+        }
+        if (soon.Count > 0) await db.SaveChangesAsync(ct);
+
+        var closed = await db.Invitations.Where(i => i.Status == InvitationStatus.Closed && i.ExpiresAt != null && i.ExpiresAt <= now && (i.ExpiredNoticeFor == null || i.ExpiredNoticeFor != i.ExpiresAt))
+            .Take(200).ToListAsync(ct);
+        foreach (var i in closed)
+        {
+            // Igual que con las tarjetas: solo se avisa de las recién vencidas.
+            if (i.ExpiresAt >= now.AddDays(-3))
+                await SendAsync(i.UserId, n => EmailCatalog.Expired(n, i.Title, EditUrl(Products.Invitations, i.Id, false), Products.Invitations), "Tu invitación venció · KARSHA");
+            i.ExpiredNoticeFor = i.ExpiresAt;
+        }
+        if (closed.Count > 0) await db.SaveChangesAsync(ct);
     }
 }

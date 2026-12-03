@@ -26,6 +26,7 @@ public class PublicInvitationsController(AppDbContext db) : ControllerBase
     {
         var inv = await Load(slug);
         if (inv?.Template is null) return NotFound();
+        if (!IsOpen(inv)) return Closed(inv);
 
         var data = JsonSerializer.Deserialize<Dictionary<string, string>>(inv.DataJson) ?? [];
         Guest? guest = null;
@@ -53,6 +54,7 @@ public class PublicInvitationsController(AppDbContext db) : ControllerBase
         {
             inv.Slug, Title = name, Html = html, inv.EventDate,
             Sections = sections,
+            EventPassed = InvitationPlans.EventPassed(inv.EventDate, DateTime.UtcNow),
             Guest = guest is null ? null : new { guest.Name, guest.MaxPasses, Status = guest.Status.ToString(), guest.ConfirmedPasses, guest.Message },
         });
     }
@@ -62,6 +64,9 @@ public class PublicInvitationsController(AppDbContext db) : ControllerBase
     {
         var inv = await Load(slug);
         if (inv is null) return NotFound();
+        if (!IsOpen(inv)) return Closed(inv);
+        if (InvitationPlans.EventPassed(inv.EventDate, DateTime.UtcNow))
+            return BadRequest(new { errors = new[] { "Este evento ya se realizó, por eso ya no se reciben confirmaciones." } });
         if (string.IsNullOrWhiteSpace(r.Token)) return BadRequest(new { errors = new[] { "Abre tu invitación desde el enlace que te enviaron para poder confirmar." } });
         var guest = await db.Guests.FirstOrDefaultAsync(g => g.InvitationId == inv.Id && g.Token == r.Token);
         if (guest is null) return NotFound();
@@ -86,13 +91,21 @@ public class PublicInvitationsController(AppDbContext db) : ControllerBase
         return Ok(new { status = guest.Status.ToString(), guest.ConfirmedPasses });
     }
 
+    /// <summary>Publicada y con plan vigente: la única que recibe visitas y confirmaciones.</summary>
+    private static bool IsOpen(Invitation inv) =>
+        inv.Status == InvitationStatus.Published && inv.ExpiresAt != null && inv.ExpiresAt > DateTime.UtcNow;
+
+    /// <summary>Una invitación que ya cerró o venció responde 410 con su título, para mostrar un aviso propio en vez de «no existe».</summary>
+    private IActionResult Closed(Invitation inv) =>
+        StatusCode(StatusCodes.Status410Gone, new { closed = true, title = inv.Title });
+
+    /// <summary>Busca la invitación publicada o cerrada (las borrador no se ven). Si su dueño está inactivo, tampoco.</summary>
     private Task<Invitation?> Load(string slug)
     {
         var normalized = SlugRules.Normalize(slug);
-        var now = DateTime.UtcNow;
         return db.Invitations.Include(i => i.Template)
-            .FirstOrDefaultAsync(i => i.Slug == normalized && i.Status == InvitationStatus.Published
-                && i.ExpiresAt != null && i.ExpiresAt > now
+            .FirstOrDefaultAsync(i => i.Slug == normalized
+                && (i.Status == InvitationStatus.Published || i.Status == InvitationStatus.Closed)
                 && db.Users.Any(u => u.Id == i.UserId && u.IsActive));
     }
 }

@@ -63,13 +63,13 @@ public static class CatalogItems
         if (i is null) return null;
         var name = Cut(i.Name, 80);
         if (name.Length == 0) return null;
-        var photos = (i.Photos ?? []).Select(u => (u ?? "").Trim()).Where(u => u.Length is > 0 and <= 500).Distinct().Take(MaxPhotos).ToArray();
+        var photos = (i.Photos ?? []).Select(u => (u ?? "").Trim()).Where(FieldSafety.IsImageRef).Distinct().Take(MaxPhotos).ToArray();
         return new CatalogProduct(name, Cut(i.Price, 20), Cut(i.Desc, 160), Cut(i.Cat, 60), photos, Cut(i.More, 1000));
     }
 
     private static string Cut(string? s, int max)
     {
-        s = (s ?? "").Replace("\r\n", "\n").Trim();
+        s = FieldSafety.StripTags((s ?? "").Replace("\r\n", "\n"));
         return s.Length <= max ? s : s[..max].TrimEnd();
     }
 }

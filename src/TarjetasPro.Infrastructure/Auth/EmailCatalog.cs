@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net;
 
+using TarjetasPro.Domain.Entities;
+
 namespace TarjetasPro.Infrastructure.Auth;
 
 /// <summary>Correos que envía KARSHA. Un solo lugar: lo usan el envío real y la vista previa del Admin.</summary>
@@ -79,17 +81,17 @@ public static class EmailCatalog
         icon: "&#128737;");
 
     // 1 · Pagos
-    public static string Receipt(string fullName, string folio, string cardTitle, string plan, int cents, string method, DateTime paidAt, DateTime? periodEnd, string link) => EmailTemplate.Render(
+    public static string Receipt(string fullName, string folio, string cardTitle, string plan, int cents, string method, DateTime paidAt, DateTime? periodEnd, string link, string product = Products.Cards) => EmailTemplate.Render(
         $"Recibo {folio} · {Money(cents)}",
         "Recibimos tu pago",
         P($"Hola <b>{E(fullName)}</b>, gracias. Este es el resumen de tu pago.", "0"),
         "Ver mi recibo", link,
         P("Guarda este correo como comprobante. También puedes descargar tu recibo desde tu panel.", "0"),
-        detailsHtml: Rows(("Folio", folio), ("Tarjeta", cardTitle), ("Plan", plan), ("Monto", Money(cents)), ("Forma de pago", method), ("Fecha", Date(paidAt)),
+        detailsHtml: Rows(("Folio", folio), (ProductKind.Of(product).Cap, cardTitle), ("Plan", plan), ("Monto", Money(cents)), ("Forma de pago", method), ("Fecha", Date(paidAt)),
             ("Vigente hasta", periodEnd is { } e ? Date(e) : "—")),
         icon: "&#129534;", centerButton: true);
 
-    public static string CashPending(string fullName, string cardTitle, int cents, string? reference, string? voucherUrl, DateTime? limit, string link) => EmailTemplate.Render(
+    public static string CashPending(string fullName, string cardTitle, int cents, string? reference, string? voucherUrl, DateTime? limit, string link, string product = Products.Cards) => EmailTemplate.Render(
         $"Tu pago de {Money(cents)} está pendiente.",
         "Tu pago está pendiente",
         P($"Hola <b>{E(fullName)}</b>, ya apartamos <b>{E(cardTitle)}</b>. Se publica en cuanto recibamos tu pago.", "0"),
@@ -97,7 +99,7 @@ public static class EmailCatalog
         P(reference is null
             ? "Si pagarás en efectivo con tu asesor, entrégale el monto y él lo registra. Te avisamos por aquí cuando quede."
             : "Paga en cualquier tienda OXXO mostrando la referencia. Puede tardar unas horas en reflejarse.", "0"),
-        detailsHtml: Rows(("Tarjeta", cardTitle), ("Monto a pagar", Money(cents)),
+        detailsHtml: Rows((ProductKind.Of(product).Cap, cardTitle), ("Monto a pagar", Money(cents)),
             ("Referencia", reference ?? "Pago en efectivo con tu asesor"), ("Pagar antes del", limit is { } l ? Date(l) : "—")),
         icon: "&#128181;");
 
@@ -110,27 +112,43 @@ public static class EmailCatalog
         icon: "&#9888;");
 
     // 2 · Tarjeta
-    public static string CardPublished(string fullName, string cardTitle, string publicUrl) => EmailTemplate.Render(
-        "Tu tarjeta ya está en línea. Compártela.",
-        "¡Tu tarjeta ya está publicada!",
-        P($"Hola <b>{E(fullName)}</b>, <b>{E(cardTitle)}</b> ya está visible para todos.") + P("Comparte este enlace por WhatsApp, redes o ponlo en tu código QR:", "0"),
-        "Ver mi tarjeta", publicUrl,
-        P("Puedes editar tus datos cuando quieras desde tu panel; los cambios se ven al instante.", "0"),
-        icon: "&#128640;");
+    public static string CardPublished(string fullName, string cardTitle, string publicUrl, string product = Products.Cards)
+    {
+        var k = ProductKind.Of(product);
+        if (product == Products.Invitations)
+            return EmailTemplate.Render(
+                "Tu invitación ya está en línea. Compártela con tus invitados.",
+                "¡Tu invitación ya está publicada!",
+                P($"Hola <b>{E(fullName)}</b>, <b>{E(cardTitle)}</b> ya está lista.") + P("Cada invitado tiene su propio enlace: cópialo o mándalo por WhatsApp desde el panel de tu invitación.", "0"),
+                "Ver mi invitación", publicUrl,
+                P("Ahí mismo ves quién ya la abrió y quién confirmó su asistencia.", "0"),
+                icon: "&#128640;");
+        return EmailTemplate.Render(
+            $"Tu {k.Noun} ya está en línea. {Compartir(k)}.",
+            $"¡Tu {k.Noun} ya está {k.Published}!",
+            P($"Hola <b>{E(fullName)}</b>, <b>{E(cardTitle)}</b> ya está visible para todos.") + P("Comparte este enlace por WhatsApp, redes o ponlo en tu código QR:", "0"),
+            $"Ver mi {k.Noun}", publicUrl,
+            P("Puedes editar tus datos cuando quieras desde tu panel; los cambios se ven al instante.", "0"),
+            icon: "&#128640;");
+    }
 
-    public static string ExpiringSoon(string fullName, string cardTitle, DateTime expires, int daysLeft, string link) => EmailTemplate.Render(
-        $"Tu tarjeta vence en {daysLeft} {(daysLeft == 1 ? "día" : "días")}.",
-        daysLeft <= 1 ? "Tu tarjeta vence mañana" : $"Tu tarjeta vence en {daysLeft} días",
-        P($"Hola <b>{E(fullName)}</b>, tu tarjeta <b>{E(cardTitle)}</b> vence el <b>{E(Date(expires))}</b>.") + P("Renueva ahora y sumamos el tiempo nuevo al que te queda: no pierdes ningún día.", "0"),
-        "Renovar mi tarjeta", link,
-        P("Si no renuevas, tu tarjeta dejará de mostrarse al vencer, pero tus datos se conservan.", "0"),
+    private static string Compartir(ProductKind k) => k.Feminine ? "Compártela" : "Compártelo";
+
+    public static string ExpiringSoon(string fullName, string cardTitle, DateTime expires, int daysLeft, string link, string product = Products.Cards) => EmailTemplate.Render(
+        $"Tu {ProductKind.Of(product).Noun} vence en {daysLeft} {(daysLeft == 1 ? "día" : "días")}.",
+        daysLeft <= 1 ? $"Tu {ProductKind.Of(product).Noun} vence mañana" : $"Tu {ProductKind.Of(product).Noun} vence en {daysLeft} días",
+        P($"Hola <b>{E(fullName)}</b>, tu {ProductKind.Of(product).Noun} <b>{E(cardTitle)}</b> vence el <b>{E(Date(expires))}</b>.") + P("Renueva ahora y sumamos el tiempo nuevo al que te queda: no pierdes ningún día.", "0"),
+        $"Renovar mi {ProductKind.Of(product).Noun}", link,
+        P(product == Products.Invitations
+            ? "Si no renuevas, tu invitación dejará de abrirse al vencer: tus invitados ya no podrán verla ni confirmar. Tus datos y tu lista se conservan."
+            : $"Si no renuevas, tu {ProductKind.Of(product).Noun} dejará de mostrarse al vencer, pero tus datos se conservan.", "0"),
         icon: "&#9203;");
 
-    public static string Expired(string fullName, string cardTitle, string link) => EmailTemplate.Render(
-        "Tu tarjeta dejó de mostrarse.",
-        "Tu tarjeta venció",
-        P($"Hola <b>{E(fullName)}</b>, el periodo de <b>{E(cardTitle)}</b> terminó y su enlace ya no se muestra.") + P("Tus datos siguen guardados. Renueva para volver a publicarla con el mismo enlace.", "0"),
-        "Reactivar mi tarjeta", link,
+    public static string Expired(string fullName, string cardTitle, string link, string product = Products.Cards) => EmailTemplate.Render(
+        $"Tu {ProductKind.Of(product).Noun} dejó de mostrarse.",
+        $"Tu {ProductKind.Of(product).Noun} venció",
+        P($"Hola <b>{E(fullName)}</b>, el periodo de <b>{E(cardTitle)}</b> terminó y su enlace ya no se muestra.") + P($"Tus datos siguen guardados. Renueva para volver a publicar{(ProductKind.Of(product).Feminine ? "la" : "lo")} con el mismo enlace.", "0"),
+        $"Reactivar mi {ProductKind.Of(product).Noun}", link,
         P("Si ya no la necesitas, no tienes que hacer nada.", "0"),
         icon: "&#128276;");
 
@@ -173,6 +191,9 @@ public static class EmailCatalog
             S("publicada", "Tarjeta", "Tarjeta publicada", "Tu tarjeta ya está publicada · KARSHA", "La primera vez que se publica una tarjeta.", CardPublished("María Pérez", card, link)),
             S("por-vencer", "Tarjeta", "Tarjeta por vencer", "Tu tarjeta vence pronto · KARSHA", "7 días antes de que venza, y de nuevo 1 día antes.", ExpiringSoon("María Pérez", card, now.AddDays(7), 7, link)),
             S("vencida", "Tarjeta", "Tarjeta vencida", "Tu tarjeta venció · KARSHA", "Cuando termina el periodo pagado.", Expired("María Pérez", card, link)),
+            S("publicada-inv", "Invitación", "Invitación publicada", "Tu invitación ya está publicada · KARSHA", "La primera vez que se paga y publica una invitación.", CardPublished("María Pérez", "Boda de Ana y Luis", link, Products.Invitations)),
+            S("por-vencer-inv", "Invitación", "Invitación por vencer", "Tu invitación vence pronto · KARSHA", "7 días antes de que venza el plan de una invitación, y de nuevo 1 día antes.", ExpiringSoon("María Pérez", "Boda de Ana y Luis", now.AddDays(7), 7, link, Products.Invitations)),
+            S("vencida-inv", "Invitación", "Invitación vencida", "Tu invitación venció · KARSHA", "Cuando termina el plan de una invitación y su enlace se cierra.", Expired("María Pérez", "Boda de Ana y Luis", link, Products.Invitations)),
             S("suspendida", "Tarjeta", "Cuenta o tarjeta suspendida", "Suspendimos tu tarjeta · KARSHA", "Cuando el Admin suspende una tarjeta o desactiva una cuenta.", Suspended("María Pérez", "tu tarjeta " + card, link)),
             S("venta-asistida", "Venta asistida", "Tarjeta creada por tu asesor", "Tu tarjeta ya está lista · KARSHA", "En una venta asistida, si el cliente tiene correo propio.", AssistedSale("María Pérez", card, link, publicUrl + "/login", true, "KR-2026-000021")),
         ];

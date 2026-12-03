@@ -10,7 +10,11 @@ using TarjetasPro.Infrastructure.Auth;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers(o => o.Filters.Add<TarjetasPro.Api.Security.AuditFilter>())
-    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
+    .AddJsonOptions(o =>
+    {
+        o.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+        o.JsonSerializerOptions.Converters.Add(new TarjetasPro.Api.UtcDateTimeConverter());
+    });
 builder.Services.AddOpenApi();
 // Los secretos de Google se guardan cifrados con estas llaves. En producción, apunta DataProtection:KeysPath a una carpeta que persista (si no, al redesplegar habría que volver a vincular Drive).
 var dpb = builder.Services.AddDataProtection().SetApplicationName("KARSHA");
@@ -72,10 +76,18 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+// /gfx/...jpg?w=360 → miniatura (ver GfxThumbs); sin «w» pasa a los archivos normales.
+TarjetasPro.Api.GfxThumbs.Use(app);
 app.UseStaticFiles(new StaticFileOptions
 {
-    // Las fotos y gráficos se pueden leer desde el editor (quitar fondo en el navegador).
-    OnPrepareResponse = ctx => ctx.Context.Response.Headers["Access-Control-Allow-Origin"] = "*",
+    OnPrepareResponse = ctx =>
+    {
+        // Las fotos y gráficos se pueden leer desde el editor (quitar fondo en el navegador).
+        ctx.Context.Response.Headers["Access-Control-Allow-Origin"] = "*";
+        // Los gráficos casi no cambian: el navegador no tiene que volver a preguntar en cada vista.
+        if (ctx.Context.Request.Path.StartsWithSegments("/gfx"))
+            ctx.Context.Response.Headers.CacheControl = TarjetasPro.Api.GfxThumbs.CacheControl;
+    },
 });
 app.UseCors();
 // Imágenes guardadas en Drive: se entregan desde aquí (el archivo no es público en Drive). Las locales ya las sirvió UseStaticFiles.

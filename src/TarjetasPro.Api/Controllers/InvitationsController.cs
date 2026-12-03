@@ -158,6 +158,8 @@ public class InvitationsController(AppDbContext db) : ControllerBase
         if (r.Status is not (InvitationStatus.Draft or InvitationStatus.Published or InvitationStatus.Closed)) return Bad("Estado no válido.");
         if (r.Status == InvitationStatus.Published && !InvitationPlans.IsActive(inv, DateTime.UtcNow))
             return Bad(inv.PaidAt is null ? "Para publicar tu invitación elige un plan y paga." : "El plan de esta invitación venció. Renuévalo para publicarla de nuevo.");
+        if (r.Status == InvitationStatus.Published && PublishRules.Message(inv, "publicar") is { } incomplete)
+            return Bad(incomplete);
         inv.Status = r.Status; inv.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
         return Ok(new { status = inv.Status.ToString() });
@@ -346,7 +348,9 @@ public class InvitationsController(AppDbContext db) : ControllerBase
 
     private static Dictionary<string, string> CleanData(Dictionary<string, string>? data) =>
         (data ?? []).Where(kv => CardFields.ByKey.ContainsKey(kv.Key) && kv.Key != "invitado" && !string.IsNullOrWhiteSpace(kv.Value))
-            .ToDictionary(kv => kv.Key, kv => Truncate(kv.Value.Trim(), 1000));
+            .ToDictionary(kv => kv.Key, kv => Truncate(CardFields.ByKey[kv.Key].Type == FieldType.Image ? kv.Value.Trim() : FieldSafety.StripTags(kv.Value), 1000))
+            .Where(kv => kv.Value.Length > 0 && (CardFields.ByKey[kv.Key].Type != FieldType.Image || FieldSafety.IsImageRef(kv.Value)))
+            .ToDictionary(kv => kv.Key, kv => kv.Value);
 
     private static string Truncate(string s, int max) => s.Length > max ? s[..max] : s;
 

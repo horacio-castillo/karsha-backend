@@ -566,7 +566,16 @@ namespace TarjetasPro.Infrastructure.Migrations
                     b.Property<DateTime?>("EventDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("ExpiredNoticeFor")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ExpiryNoticeDays")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ExpiryNoticeFor")
                         .HasColumnType("datetime2");
 
                     b.Property<bool>("IsDeleted")

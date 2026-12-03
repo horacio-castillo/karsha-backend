@@ -283,6 +283,20 @@ public class CardsController(AppDbContext db, IConfiguration config, IOptions<Pa
         var data = (r.Data ?? [])
             .Where(kv => allowed.Contains(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
             .ToDictionary(kv => kv.Key, kv => kv.Key == "catalogo" ? kv.Value.Trim() : kv.Value.Trim()[..Math.Min(kv.Value.Trim().Length, 1000)]);
+        // Sin etiquetas HTML en los textos y fotos que sean una dirección de imagen de verdad.
+        foreach (var key in data.Keys.ToList())
+        {
+            if (key == "catalogo" || !CardFields.ByKey.TryGetValue(key, out var field)) continue;
+            if (field.Type == FieldType.Image)
+            {
+                if (!FieldSafety.IsImageRef(data[key])) return BadRequest(new { errors = new[] { $"«{field.Label}» no es una imagen válida. Sube una foto o usa un enlace que empiece con https://." } });
+            }
+            else if (field.Type is FieldType.Text or FieldType.TextArea or FieldType.List)
+            {
+                var clean = FieldSafety.StripTags(data[key]);
+                if (clean.Length == 0) data.Remove(key); else data[key] = clean;
+            }
+        }
 
         if (data.TryGetValue("catalogo", out var cat))
         {
