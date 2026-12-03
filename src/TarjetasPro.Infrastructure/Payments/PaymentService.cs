@@ -88,7 +88,8 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
             // Mismo mensaje para cupón inexistente o apagado: no revela qué códigos existen.
             if (coupon is null || !coupon.IsActive) return Fail("Ese cupón no es válido.");
             if (coupon.ExpiresAt is { } exp && exp <= now) return Fail("Ese cupón ya venció.");
-            if (coupon.MaxUses is { } max && coupon.Uses >= max) return Fail("Ese cupón ya se agotó.");
+            // Administradores: sin límite de usos (pruebas, regalos, ventas asistidas). Vencimiento y apagado sí cuentan.
+            if (!allowReuse && coupon.MaxUses is { } max && coupon.Uses >= max) return Fail("Ese cupón ya se agotó.");
             if (coupon.Product is { } cprod && cprod != item.Product) return Fail("Ese cupón no aplica a este producto.");
             if (coupon.Plan is { } cp && cp != plan) return Fail($"Ese cupón solo aplica al plan {cp}.");
             if (!allowReuse && await db.Payments.AnyAsync(p => p.UserId == userId && p.CouponCode == code && p.Status == PaymentStatus.Paid, ct))
@@ -133,8 +134,16 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
             return new($"{PublicUrl}/pago/exito?payment={payment.Id}", null);
         }
 
+        // Lo que el cliente ve en la pantalla de cobro: «Invitación digital: XV años Regina · Plan Media».
+        var label = item.Product switch
+        {
+            Products.Invitations => "Invitación digital",
+            Products.Menu => "Menú digital",
+            Products.Catalog => "Catálogo en línea",
+            _ => "Tarjeta digital",
+        };
         var session = await provider.CreateCheckoutAsync(new CheckoutRequest(
-            payment.Id, $"{item.Title} · Plan {plan}", payment.AmountCents, payment.Currency, email,
+            payment.Id, $"{label}: {item.Title} · Plan {plan}", payment.AmountCents, payment.Currency, email,
             SuccessUrl: $"{PublicUrl}/pago/exito?payment={payment.Id}",
             CancelUrl: $"{PublicUrl}/{(item.Product == Products.Invitations ? "invitaciones" : "dashboard")}"), ct);
 
@@ -211,6 +220,13 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
         return payment;
     }
 
+    /// <summary>¿La cuenta es Admin o SuperAdmin? (mismo criterio que permite reutilizar cupones al pagar).</summary>
+    private Task<bool> IsAdminAsync(Guid userId, CancellationToken ct) =>
+        (from ur in db.UserRoles
+         join r in db.Roles on ur.RoleId equals r.Id
+         where ur.UserId == userId && (r.Name == TarjetasPro.Domain.Security.Roles.Admin || r.Name == TarjetasPro.Domain.Security.Roles.SuperAdmin)
+         select ur.UserId).AnyAsync(ct);
+
     private async Task<int> PlanMonthsAsync(string product, CardPlan plan, CancellationToken ct) =>
         await db.PlanSettings.AsNoTracking().Where(p => p.Product == product && p.Plan == plan).Select(p => (int?)p.Months).FirstOrDefaultAsync(ct) ?? _opt.Months;
 
@@ -256,7 +272,8 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
             catch (DbUpdateException) when (attempt < 4) { }
         }
 
-        if (payment.CouponCode is { } used)
+        // Los usos de un administrador no cuentan: no le gastan el cupo a los clientes.
+        if (payment.CouponCode is { } used && !await IsAdminAsync(payment.UserId, ct))
             await db.Coupons.Where(c => c.Code == used).ExecuteUpdateAsync(s => s.SetProperty(c => c.Uses, c => c.Uses + 1), ct);
 
         if (inv is not null)

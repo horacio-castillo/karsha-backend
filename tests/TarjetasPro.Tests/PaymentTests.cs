@@ -87,6 +87,18 @@ public class QuoteTests
     }
 
     [Fact]
+    public async Task Admin_usa_cupon_agotado_pero_no_vencido()
+    {
+        using var f = new Fixture();
+        f.Db.Coupons.Add(new Coupon { Code = "AGOTADO", Percent = 10, MaxUses = 1, Uses = 1 });
+        f.Db.Coupons.Add(new Coupon { Code = "VIEJO", Percent = 10, ExpiresAt = DateTime.UtcNow.AddDays(-1) });
+        f.Db.SaveChanges();
+        var card = f.NewCard();
+        Assert.Null((await f.Service().QuoteAsync(f.UserId, card.Id, CardPlan.Media, "AGOTADO", allowReuse: true)).Error);
+        Assert.NotNull((await f.Service().QuoteAsync(f.UserId, card.Id, CardPlan.Media, "VIEJO", allowReuse: true)).Error);
+    }
+
+    [Fact]
     public async Task No_se_puede_bajar_de_plan_con_la_tarjeta_vigente()
     {
         using var f = new Fixture();

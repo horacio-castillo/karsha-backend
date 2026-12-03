@@ -41,7 +41,8 @@ public class StripePaymentProvider(IOptions<PaymentOptions> options) : IPaymentP
                         UnitAmount = r.AmountCents,
                         ProductData = new SessionLineItemPriceDataProductDataOptions
                         {
-                            Name = $"Tarjeta digital: {r.CardTitle}",
+                            // Ya viene con el tipo de producto («Invitación digital: …», «Menú digital: …»).
+                            Name = r.CardTitle,
                         },
                     },
                 },
