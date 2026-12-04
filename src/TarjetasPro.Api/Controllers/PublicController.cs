@@ -96,7 +96,7 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
     }
 
     /// <summary>Páginas de KARSHA que se cuentan (las tarjetas públicas van por /{slug}/visit).</summary>
-    private static readonly HashSet<string> SitePages = ["/", "/tarjetas-digitales", "/invitaciones-digitales", "/menu", "/registro", "/login", "/terminos", "/privacidad"];
+    private static readonly HashSet<string> SitePages = ["/", "/tarjetas", "/tarjetas-digitales", "/invitaciones-digitales", "/menu", "/registro", "/login", "/terminos", "/privacidad"];
 
     /// <summary>Cuenta una visita a karsha.mx (inicio, landings, registro) para el admin.</summary>
     [HttpPost("site-visit")]
