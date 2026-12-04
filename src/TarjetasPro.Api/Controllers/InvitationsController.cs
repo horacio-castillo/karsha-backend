@@ -315,6 +315,36 @@ public class InvitationsController(AppDbContext db) : ControllerBase
         return NoContent();
     }
 
+    // ---------- Plano de mesas ----------
+
+    /// <summary>Con plan vigente manda el plan pagado; antes de pagar se permite armarlo, igual que la lista de invitados.</summary>
+    private static bool SeatingAllowed(Invitation inv) =>
+        InvitationPlans.AllowsSeating(InvitationPlans.IsActive(inv, DateTime.UtcNow) ? inv.Plan : CardPlan.Pro);
+
+    [HttpGet("{id:guid}/seating")]
+    [Authorize(Policy = Permissions.CardsViewOwn)]
+    public async Task<IActionResult> GetSeating(Guid id)
+    {
+        var inv = await Find(id);
+        if (inv is null) return NotFound();
+        var plan = SeatingRules.Parse(inv.SeatingJson);
+        return Ok(new { Allowed = SeatingAllowed(inv), plan.Tables, plan.Assign });
+    }
+
+    [HttpPut("{id:guid}/seating")]
+    [Authorize(Policy = Permissions.CardsEditOwn)]
+    public async Task<IActionResult> SaveSeating(Guid id, SeatingPlan r)
+    {
+        var inv = await Find(id);
+        if (inv is null) return NotFound();
+        if (!SeatingAllowed(inv)) return Bad("El plano de mesas es parte del plan Pro. Mejora tu plan para usarlo.");
+        var guestIds = (await db.Guests.Where(g => g.InvitationId == id).Select(g => g.Id).ToListAsync()).ToHashSet();
+        var clean = SeatingRules.Sanitize(r, guestIds);
+        inv.SeatingJson = SeatingRules.Serialize(clean);
+        await db.SaveChangesAsync();
+        return Ok(new { Allowed = true, clean.Tables, clean.Assign });
+    }
+
     // ---------- Utilidades ----------
 
     private async Task<Invitation?> Find(Guid id, bool withTemplate = false, bool withGuests = false)

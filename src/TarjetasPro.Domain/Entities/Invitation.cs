@@ -21,6 +21,8 @@ public class Invitation
     public string? CanvasJson { get; set; }
     /// <summary>Secciones de la página del evento (cuenta regresiva, lugares, regalos…). JSON de InvitationSections.</summary>
     public string? SectionsJson { get; set; }
+    /// <summary>Plano de mesas del salón y dónde se sienta cada invitado. JSON de SeatingPlan.</summary>
+    public string? SeatingJson { get; set; }
     public InvitationStatus Status { get; set; } = InvitationStatus.Draft;
     /// <summary>Plan contratado (Sencilla, Media o Pro). Define cuántos invitados admite.</summary>
     public CardPlan Plan { get; set; } = CardPlan.Sencilla;
@@ -65,6 +67,9 @@ public static class InvitationPlans
 
     /// <summary>El diseño libre en el lienzo se incluye solo en el plan más alto.</summary>
     public static bool AllowsCanvas(CardPlan plan) => plan >= CardPlan.Pro;
+
+    /// <summary>El plano de mesas se incluye solo en el plan más alto.</summary>
+    public static bool AllowsSeating(CardPlan plan) => plan >= CardPlan.Pro;
 
     /// <summary>¿Tiene un pago vigente (se puede publicar)?</summary>
     public static bool IsActive(Invitation i, DateTime now) => i.PaidAt != null && i.ExpiresAt != null && i.ExpiresAt > now;

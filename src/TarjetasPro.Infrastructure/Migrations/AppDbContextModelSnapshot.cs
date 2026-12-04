@@ -591,6 +591,9 @@ namespace TarjetasPro.Infrastructure.Migrations
                         .HasColumnType("nvarchar(20)")
                         .HasDefaultValue("Sencilla");
 
+                    b.Property<string>("SeatingJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("SectionsJson")
                         .HasColumnType("nvarchar(max)");
 
