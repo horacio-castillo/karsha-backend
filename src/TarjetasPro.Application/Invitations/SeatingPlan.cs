@@ -67,6 +67,23 @@ public static partial class SeatingRules
         catch (JsonException) { return new SeatingPlan([], new()); }
     }
 
+    /// <summary>Nombre de la mesa de cada invitado sentado (id del invitado → «Mesa 3»). Una mesa sin nombre se llama «Mesa N» según su orden.</summary>
+    public static Dictionary<string, string> TableNames(SeatingPlan plan)
+    {
+        var names = new Dictionary<string, string>();
+        var n = 0;
+        foreach (var t in plan.Tables ?? [])
+        {
+            if (t.Seats <= 0 || t.Id is null) continue;
+            n++;
+            names[t.Id] = string.IsNullOrWhiteSpace(t.Name) ? $"Mesa {n}" : t.Name.Trim();
+        }
+        var result = new Dictionary<string, string>();
+        foreach (var (guest, table) in plan.Assign ?? [])
+            if (names.TryGetValue(table, out var name)) result[guest] = name;
+        return result;
+    }
+
     private static double Clamp(double v, int max) => double.IsFinite(v) ? Math.Round(Math.Clamp(v, 0, max), 1) : max / 2.0;
 
     private static string NewId(ISet<string> used)

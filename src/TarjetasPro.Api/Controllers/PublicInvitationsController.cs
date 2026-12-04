@@ -55,7 +55,11 @@ public class PublicInvitationsController(AppDbContext db) : ControllerBase
             inv.Slug, Title = name, Html = html, inv.EventDate,
             Sections = sections,
             EventPassed = InvitationPlans.EventPassed(inv.EventDate, DateTime.UtcNow),
-            Guest = guest is null ? null : new { guest.Name, guest.MaxPasses, Status = guest.Status.ToString(), guest.ConfirmedPasses, guest.Message },
+            Guest = guest is null ? null : new
+            {
+                guest.Name, guest.MaxPasses, Status = guest.Status.ToString(), guest.ConfirmedPasses, guest.Message,
+                Table = SeatingRules.TableNames(SeatingRules.Parse(inv.SeatingJson)).GetValueOrDefault(guest.Id.ToString()),
+            },
         });
     }
 

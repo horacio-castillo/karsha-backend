@@ -73,6 +73,20 @@ public class SeatingPlanTests
         Assert.Empty(SeatingRules.Parse(null).Tables!);
     }
 
+    [Fact]
+    public void Cada_invitado_sentado_sabe_el_nombre_de_su_mesa()
+    {
+        var plan = new SeatingPlan(
+            [new("e", "Escenario", "stage", 0), new("a", "Familia", "round", 8), new("b", "", "rect", 6)],
+            new() { [G1.ToString()] = "a", [G2.ToString()] = "b", ["x"] = "e", ["y"] = "zzz" });
+        var names = SeatingRules.TableNames(plan);
+        Assert.Equal("Familia", names[G1.ToString()]);
+        Assert.Equal("Mesa 2", names[G2.ToString()]); // sin nombre: toma su orden entre las mesas con lugares
+        Assert.False(names.ContainsKey("x"));          // el escenario no es mesa
+        Assert.False(names.ContainsKey("y"));          // mesa que no existe
+        Assert.Empty(SeatingRules.TableNames(new SeatingPlan(null, null)));
+    }
+
     [Theory]
     [InlineData(CardPlan.Sencilla, false)]
     [InlineData(CardPlan.Media, false)]

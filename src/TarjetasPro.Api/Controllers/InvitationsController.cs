@@ -216,6 +216,7 @@ public class InvitationsController(AppDbContext db) : ControllerBase
         var g = inv.Guests.OrderBy(x => x.Name).ToList();
         var confirmed = g.Where(x => x.Status == GuestStatus.Confirmed).ToList();
         var daysLeft = inv.EventDate is { } d ? (int?)Math.Max(0, (int)Math.Ceiling((d.Date - DateTime.UtcNow.Date).TotalDays)) : null;
+        var tables = SeatingRules.TableNames(SeatingRules.Parse(inv.SeatingJson));
         return Ok(new
         {
             inv.Id, inv.Title, inv.Slug, Status = inv.Status.ToString(), inv.EventDate, DaysLeft = daysLeft,
@@ -236,6 +237,7 @@ public class InvitationsController(AppDbContext db) : ControllerBase
             {
                 x.Id, x.Name, x.Phone, x.MaxPasses, x.Token, Status = x.Status.ToString(), x.ConfirmedPasses, x.Message,
                 x.SentAt, x.OpenedAt, x.RespondedAt,
+                Table = tables.GetValueOrDefault(x.Id.ToString()),
             }),
             Activity = g.Where(x => x.RespondedAt != null).OrderByDescending(x => x.RespondedAt).Take(8)
                 .Select(x => new { x.Id, x.Name, Status = x.Status.ToString(), x.ConfirmedPasses, x.Message, At = x.RespondedAt }),
