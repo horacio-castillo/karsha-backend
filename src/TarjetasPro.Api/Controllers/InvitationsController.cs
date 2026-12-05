@@ -11,6 +11,7 @@ using TarjetasPro.Domain.Cards;
 using TarjetasPro.Domain.Entities;
 using TarjetasPro.Domain.Security;
 using TarjetasPro.Infrastructure;
+using TarjetasPro.Infrastructure.Payments;
 
 namespace TarjetasPro.Api.Controllers;
 
@@ -65,7 +66,7 @@ public class InvitationsController(AppDbContext db) : ControllerBase
     public async Task<IActionResult> Get(Guid id)
     {
         var inv = await Find(id, withTemplate: true);
-        return inv is null ? NotFound() : Ok(Detail(inv));
+        return inv is null ? NotFound() : Ok(await DetailAsync(inv));
     }
 
     [HttpGet("slug-check")]
@@ -101,7 +102,7 @@ public class InvitationsController(AppDbContext db) : ControllerBase
         db.Invitations.Add(inv);
         await db.SaveChangesAsync();
         inv.Template = template;
-        return Ok(Detail(inv));
+        return Ok(await DetailAsync(inv));
     }
 
     [HttpPut("{id:guid}")]
@@ -134,7 +135,7 @@ public class InvitationsController(AppDbContext db) : ControllerBase
         inv.EventDate = r.EventDate?.ToUniversalTime();
         inv.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
-        return Ok(Detail(inv));
+        return Ok(await DetailAsync(inv));
     }
 
     /// <summary>Guarda las secciones de la página del evento (sin tocar el diseño ni los datos).</summary>
@@ -481,8 +482,12 @@ public class InvitationsController(AppDbContext db) : ControllerBase
     public static CanvasDoc WithGuest(CanvasDoc d, string? guest) =>
         d with { Els = d.Els.Select(e => e.Text is { } t && t.Contains("{{invitado}}") ? e with { Text = t.Replace("{{invitado}}", string.IsNullOrWhiteSpace(guest) ? "Invitado especial" : guest) } : e).ToList() };
 
-    private static object Detail(Invitation i) => new
+    /// <summary>Detalle con los extras que tiene (pagados, heredados o incluidos en su plan).</summary>
+    private async Task<object> DetailAsync(Invitation i) => Detail(i, await ExtraAccess.OfAsync(db, i));
+
+    private static object Detail(Invitation i, IEnumerable<string> extras) => new
     {
+        Extras = extras.OrderBy(x => x).ToArray(),
         i.Id, i.Title, i.Slug, Status = i.Status.ToString(), i.EventDate, i.TemplateId,
         Plan = i.Plan.ToString(), i.PaidAt, i.ExpiresAt, PlanLocked = InvitationPlans.IsActive(i, DateTime.UtcNow),
         GuestLimit = InvitationPlans.GuestLimit(InvitationPlans.IsActive(i, DateTime.UtcNow) ? i.Plan : CardPlan.Pro),

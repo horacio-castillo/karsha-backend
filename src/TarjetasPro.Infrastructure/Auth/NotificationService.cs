@@ -56,7 +56,7 @@ public class NotificationService(AppDbContext db, IEmailSender email, IConfigura
             if (p is null) return;
             var k = ProductKind.Of(p.Product);
             var folio = Payment.Folio(p.ReceiptNumber, p.PaidAt) ?? "—";
-            await SendAsync(p.UserId, n => EmailCatalog.Receipt(n, folio, p.CardTitle, p.Plan.ToString(), p.AmountCents, p.MethodName(), p.PaidAt ?? DateTime.UtcNow, p.PeriodEnd, $"{PublicUrl}/recibo/{p.Id}", p.Product), $"Recibo {folio} · KARSHA");
+            await SendAsync(p.UserId, n => EmailCatalog.Receipt(n, folio, p.CardTitle, p.Extra is { } x ? InvitationExtras.Name(x) : p.Plan.ToString(), p.AmountCents, p.MethodName(), p.PaidAt ?? DateTime.UtcNow, p.PeriodEnd, $"{PublicUrl}/recibo/{p.Id}", p.Product), $"Recibo {folio} · KARSHA");
             if (!firstPublish) return;
             // Lo que se ve al publicar: la página pública de la tarjeta, o el panel de la invitación (ahí están los enlaces de cada invitado).
             string? title = null, url = null;

@@ -125,6 +125,43 @@ namespace TarjetasPro.Infrastructure.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("TarjetasPro.Domain.Entities.AlbumPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("GuestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("GuestName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<Guid>("InvitationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvitationId", "CreatedAt");
+
+                    b.ToTable("AlbumPhotos");
+                });
+
             modelBuilder.Entity("TarjetasPro.Domain.Entities.AppSetting", b =>
                 {
                     b.Property<string>("Key")
@@ -680,6 +717,39 @@ namespace TarjetasPro.Infrastructure.Migrations
                     b.ToTable("Invitations");
                 });
 
+            modelBuilder.Entity("TarjetasPro.Domain.Entities.InvitationExtra", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("InvitationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvitationId", "Key")
+                        .IsUnique();
+
+                    b.ToTable("InvitationExtras");
+                });
+
             modelBuilder.Entity("TarjetasPro.Domain.Entities.LoginEvent", b =>
                 {
                     b.Property<long>("Id")
@@ -737,6 +807,10 @@ namespace TarjetasPro.Infrastructure.Migrations
 
                     b.Property<int>("DiscountCents")
                         .HasColumnType("int");
+
+                    b.Property<string>("Extra")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("MethodLabel")
                         .HasColumnType("nvarchar(max)");
@@ -1146,6 +1220,63 @@ namespace TarjetasPro.Infrastructure.Migrations
                     b.ToTable("TemplateCategories");
                 });
 
+            modelBuilder.Entity("TarjetasPro.Domain.Entities.Wrapped", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("InvitationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Partner")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("ScenesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SongUrl")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Who")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvitationId");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.ToTable("Wrappeds");
+                });
+
             modelBuilder.Entity("TarjetasPro.Infrastructure.Identity.ApplicationRole", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1311,6 +1442,15 @@ namespace TarjetasPro.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TarjetasPro.Domain.Entities.AlbumPhoto", b =>
+                {
+                    b.HasOne("TarjetasPro.Domain.Entities.Invitation", null)
+                        .WithMany()
+                        .HasForeignKey("InvitationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TarjetasPro.Domain.Entities.Card", b =>
                 {
                     b.HasOne("TarjetasPro.Domain.Entities.Template", "Template")
@@ -1379,6 +1519,24 @@ namespace TarjetasPro.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Template");
+                });
+
+            modelBuilder.Entity("TarjetasPro.Domain.Entities.InvitationExtra", b =>
+                {
+                    b.HasOne("TarjetasPro.Domain.Entities.Invitation", null)
+                        .WithMany()
+                        .HasForeignKey("InvitationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TarjetasPro.Domain.Entities.Wrapped", b =>
+                {
+                    b.HasOne("TarjetasPro.Domain.Entities.Invitation", null)
+                        .WithMany()
+                        .HasForeignKey("InvitationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("TarjetasPro.Domain.Entities.Invitation", b =>

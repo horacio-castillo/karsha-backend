@@ -10,6 +10,7 @@ public sealed record ProductKind(string Noun, bool Feminine, string Label)
         Products.Menu => new("menú", false, "Menú digital"),
         Products.Catalog => new("catálogo", false, "Catálogo en línea"),
         Products.Invitations => new("invitación", true, "Invitación digital"),
+        InvitationExtras.Product => new("invitación", true, "Extra de invitación"),
         _ => new("tarjeta", true, "Tarjeta digital"),
     };
 

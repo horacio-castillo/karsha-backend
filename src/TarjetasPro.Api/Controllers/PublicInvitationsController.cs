@@ -8,6 +8,7 @@ using TarjetasPro.Application.Templates;
 using TarjetasPro.Domain.Cards;
 using TarjetasPro.Domain.Entities;
 using TarjetasPro.Infrastructure;
+using TarjetasPro.Infrastructure.Payments;
 
 namespace TarjetasPro.Api.Controllers;
 
@@ -49,6 +50,8 @@ public class PublicInvitationsController(AppDbContext db) : ControllerBase
             : TemplateRenderer.Render(inv.Template.Html, inv.Template.Css, data, ApiBase);
         // Con secciones, la portada avisa su altura para que la página siga hacia abajo con un solo scroll.
         var sections = SectionRules.Parse(inv.SectionsJson) is { } s ? s with { Sections = s.Sections?.Where(x => x.Visible).ToList() } : null;
+        // La mesa de regalos se publica solo con su extra (pagado, heredado o incluido en Pro y Premium).
+        sections = ExtraAccess.Filter(sections, await ExtraAccess.OfAsync(db, inv));
         if (sections?.Sections is { Count: > 0 }) html = CoverHeight.Inject(html);
         // Con portada rápida el front dibuja la portada; no hace falta mandar la plantilla vieja.
         if (sections?.Cover is not null) html = "";
@@ -179,7 +182,8 @@ public class PublicInvitationsController(AppDbContext db) : ControllerBase
         var guest = await db.Guests.FirstOrDefaultAsync(g => g.InvitationId == inv.Id && g.Token == token);
         if (guest is null) return (null, null, null, NotFound());
         var item = SectionRules.RegistryItems(SectionRules.Parse(inv.SectionsJson)).FirstOrDefault(i => i.Id == itemId);
-        if (item is null) return (null, null, null, NotFound(new { errors = new[] { "Ese regalo ya no está en la lista." } }));
+        if (item is null || !(await ExtraAccess.OfAsync(db, inv)).Contains(InvitationExtras.Gifts))
+            return (null, null, null, NotFound(new { errors = new[] { "Ese regalo ya no está en la lista." } }));
         return (inv, guest, item, null);
     }
 

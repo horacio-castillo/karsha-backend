@@ -23,6 +23,8 @@ public class Payment
     public int Months { get; set; } = 12;
     /// <summary>Cupón usado (copia del código) y cuánto descontó; 0 si no hubo.</summary>
     public string? CouponCode { get; set; }
+    /// <summary>Solo en cobros de extras (<see cref="InvitationExtras.Product"/>): qué extra se compró («regalos», «album»). <see cref="CardId"/> es la invitación.</summary>
+    public string? Extra { get; set; }
     public int DiscountCents { get; set; }
     public string Currency { get; set; } = "mxn";
     /// <summary>Cómo pagó el cliente: "card" u "oxxo" (vacío si aún no se sabe o es un cobro manual).</summary>

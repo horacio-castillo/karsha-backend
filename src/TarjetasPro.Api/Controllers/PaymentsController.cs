@@ -13,6 +13,7 @@ namespace TarjetasPro.Api.Controllers;
 
 /// <param name="Monthly">Pagar un mes al precio mensual en lugar del año.</param>
 public record CheckoutRequestDto(Guid CardId, CardPlan? Plan = null, string? Coupon = null, bool Monthly = false);
+public record ExtraRequestDto(Guid InvitationId, string? Key, string? Coupon = null);
 public record QuoteRequestDto(Guid CardId, CardPlan? Plan = null, string? Coupon = null, bool Monthly = false);
 
 [ApiController]
@@ -40,6 +41,33 @@ public class PaymentsController(PaymentService service, AppDbContext db, IOption
             logger.LogError(ex, "Error al crear el checkout");
             return StatusCode(502, new { errors = new[] { "No se pudo iniciar el pago. Intenta de nuevo más tarde." } });
         }
+    }
+
+    /// <summary>Compra un extra de una invitación (mesa de regalos, álbum): pago único que no cambia el plan.</summary>
+    [HttpPost("extra/checkout")]
+    [Authorize(Policy = Permissions.CardsEditOwn)]
+    public async Task<IActionResult> ExtraCheckout(ExtraRequestDto r, CancellationToken ct)
+    {
+        try
+        {
+            var email = User.FindFirstValue("email") ?? "";
+            var result = await service.CreateExtraCheckoutAsync(UserId, email, r.InvitationId, r.Key, r.Coupon, ct, CanReuseCoupons);
+            return result.Error is not null ? BadRequest(new { errors = new[] { result.Error } }) : Ok(new { url = result.Url });
+        }
+        catch (Exception ex) when (ex is StripeException or InvalidOperationException)
+        {
+            logger.LogError(ex, "Error al crear el checkout del extra");
+            return StatusCode(502, new { errors = new[] { "No se pudo iniciar el pago. Intenta de nuevo más tarde." } });
+        }
+    }
+
+    [HttpPost("extra/quote")]
+    [Authorize(Policy = Permissions.CardsEditOwn)]
+    public async Task<IActionResult> ExtraQuote(ExtraRequestDto r, CancellationToken ct)
+    {
+        var q = await service.QuoteExtraAsync(UserId, r.InvitationId, r.Key, r.Coupon, ct, CanReuseCoupons);
+        if (q.Error is not null) return BadRequest(new { errors = new[] { q.Error } });
+        return Ok(new { key = q.Key, name = InvitationExtras.Name(q.Key), listPriceCents = q.ListCents, finalPriceCents = q.FinalCents, discountCents = q.DiscountCents, free = q.FinalCents == 0, currency = options.Value.Currency });
     }
 
     /// <summary>Muestra cuánto pagaría el cliente con un cupón, sin crear ningún pago.</summary>
@@ -76,7 +104,7 @@ public class PaymentsController(PaymentService service, AppDbContext db, IOption
     {
         var uid = UserId;
         var q = db.Payments.AsNoTracking().Where(p => p.UserId == uid).OrderByDescending(p => p.CreatedAt);
-        var proj = q.Select(p => new PayRow(p.Id, p.Status.ToString(), p.AmountCents, p.Currency, p.CreatedAt, p.PaidAt, p.PeriodEnd, p.CardTitle, p.Plan.ToString(), p.ReceiptNumber, p.MethodLabel, p.MethodType, p.OxxoReference, p.VoucherUrl, p.VoucherExpiresAt));
+        var proj = q.Select(p => new PayRow(p.Id, p.Status.ToString(), p.AmountCents, p.Currency, p.CreatedAt, p.PaidAt, p.PeriodEnd, p.CardTitle, p.Extra == InvitationExtras.Gifts ? "Mesa de regalos" : p.Extra == InvitationExtras.Album ? "Álbum digital" : p.Plan.ToString(), p.ReceiptNumber, p.MethodLabel, p.MethodType, p.OxxoReference, p.VoucherUrl, p.VoucherExpiresAt));
         // Sin "page" se conserva la lista simple (la usa la pantalla de pago simulado).
         if (page is null) return Ok((await proj.Take(100).ToListAsync()).Select(Shape));
         pageSize = Math.Clamp(pageSize, 1, 50);
@@ -114,7 +142,7 @@ public class PaymentsController(PaymentService service, AppDbContext db, IOption
             customerName = u?.FullName ?? "",
             customerEmail = u?.Email ?? "",
             card = p.CardTitle,
-            plan = p.Plan.ToString(),
+            plan = p.Extra is { } x ? InvitationExtras.Name(x) : p.Plan.ToString(),
             product = p.Product,
             periodStart = p.PaidAt,
             periodEnd = p.PeriodEnd,

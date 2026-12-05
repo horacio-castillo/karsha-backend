@@ -25,6 +25,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Invitation> Invitations => Set<Invitation>();
     public DbSet<Guest> Guests => Set<Guest>();
     public DbSet<GiftClaim> GiftClaims => Set<GiftClaim>();
+    public DbSet<InvitationExtra> InvitationExtras => Set<InvitationExtra>();
+    public DbSet<AlbumPhoto> AlbumPhotos => Set<AlbumPhoto>();
+    public DbSet<Wrapped> Wrappeds => Set<Wrapped>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
 
@@ -156,6 +159,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(p => p.UserId);
             e.HasIndex(p => p.ReceiptNumber).IsUnique().HasFilter("[ReceiptNumber] IS NOT NULL");
             e.Property(p => p.CardTitle).HasMaxLength(100);
+            e.Property(p => p.Extra).HasMaxLength(20);
             e.Property(p => p.Plan).HasConversion<string>().HasMaxLength(20).HasDefaultValue(CardPlan.Sencilla);
         });
 
@@ -217,6 +221,35 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         });
 
         // Sin FK a la invitación: el borrado en cascada llega por el invitado (invitación → invitados → regalos).
+        builder.Entity<Wrapped>(e =>
+        {
+            e.Property(x => x.Token).HasMaxLength(24).IsRequired();
+            e.HasIndex(x => x.Token).IsUnique();
+            e.Property(x => x.Who).HasMaxLength(10).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Partner).HasMaxLength(60).IsRequired();
+            e.Property(x => x.SongUrl).HasMaxLength(300).IsRequired();
+            e.HasIndex(x => x.InvitationId);
+            e.HasOne<Invitation>().WithMany().HasForeignKey(x => x.InvitationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AlbumPhoto>(e =>
+        {
+            e.Property(x => x.Url).HasMaxLength(300).IsRequired();
+            e.Property(x => x.GuestName).HasMaxLength(AlbumPhoto.MaxNameLength).IsRequired();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.InvitationId, x.CreatedAt });
+            e.HasOne<Invitation>().WithMany().HasForeignKey(x => x.InvitationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<InvitationExtra>(e =>
+        {
+            e.Property(x => x.Key).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Source).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => new { x.InvitationId, x.Key }).IsUnique();
+            e.HasOne<Invitation>().WithMany().HasForeignKey(x => x.InvitationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         builder.Entity<GiftClaim>(e =>
         {
             e.Property(c => c.ItemId).HasMaxLength(24).IsRequired();

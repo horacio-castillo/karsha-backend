@@ -17,6 +17,16 @@ public static class PlanSeeder
             db.ProductSettings.Add(new ProductSetting { Key = Products.Menu, Name = "Menú digital", Description = "Menú de tu restaurante con enlace y QR", SortOrder = 3, SellsMonthly = true });
         if (!await db.ProductSettings.AnyAsync(x => x.Key == Products.Catalog))
             db.ProductSettings.Add(new ProductSetting { Key = Products.Catalog, Name = "Catálogo en línea", Description = "Tus productos con precios, QR y pedidos por WhatsApp", SortOrder = 4, SellsMonthly = true });
+        // Extras de invitación: pago único por invitación. No sale en páginas públicas; el Admin cambia precios y enciende el álbum cuando esté listo.
+        if (!await db.ProductSettings.AnyAsync(x => x.Key == InvitationExtras.Product))
+            db.ProductSettings.Add(new ProductSetting { Key = InvitationExtras.Product, Name = "Extras de invitación", Description = "Mesa de regalos y álbum digital, pago único por invitación", SortOrder = 5 });
+        var haveExtras = await db.PlanSettings.Where(p => p.Product == InvitationExtras.Product).Select(p => p.Code).ToListAsync();
+        if (!haveExtras.Contains(InvitationExtras.Gifts))
+            db.PlanSettings.Add(new PlanSetting { Product = InvitationExtras.Product, Code = InvitationExtras.Gifts, Plan = null, Name = "Mesa de regalos", Tagline = "Incluida en Pro y Premium", PriceCents = 14900, Months = 12, SortOrder = 1,
+                Features = "Regalos que se apartan sin repetirse\nFondos con barra de avance\nEnlaces a tu mesa de Liverpool o Amazon" });
+        if (!haveExtras.Contains(InvitationExtras.Album))
+            db.PlanSettings.Add(new PlanSetting { Product = InvitationExtras.Product, Code = InvitationExtras.Album, Plan = null, Name = "Álbum digital", Tagline = "Muy pronto", PriceCents = 29900, Months = 12, SortOrder = 2, IsActive = false,
+                Features = "QR para que tus invitados suban fotos\nTú apruebas cada foto\nTu Wrapped con canción para compartir" });
         var have = await db.PlanSettings.Where(p => p.Product == Products.Cards).Select(p => p.Code).ToListAsync();
         void Add(CardPlan plan, int order, string tagline, bool star, params string[] features)
         {

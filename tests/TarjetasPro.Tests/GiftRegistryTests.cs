@@ -71,7 +71,7 @@ public class GiftRegistryTests
             ]);
             Inv = new Invitation
             {
-                UserId = F.UserId, TemplateId = F.TemplateId, Title = "Boda", Slug = "boda-regalos", Status = InvitationStatus.Published,
+                UserId = F.UserId, TemplateId = F.TemplateId, Title = "Boda", Slug = "boda-regalos", Status = InvitationStatus.Published, Plan = CardPlan.Pro,
                 PaidAt = DateTime.UtcNow, ExpiresAt = DateTime.UtcNow.AddMonths(6), SectionsJson = SectionRules.Serialize(sections),
             };
             Ana = new Guest { InvitationId = Inv.Id, Name = "Ana", Token = "tok-ana" };

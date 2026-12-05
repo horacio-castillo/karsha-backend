@@ -81,27 +81,88 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
         if (listPrice <= 0) return Fail("Este plan no está disponible.");
         var promoPrice = promo?.Apply(listPrice) ?? listPrice;
 
-        Coupon? coupon = null;
-        var final = promoPrice;
-        var code = (couponCode ?? "").Trim().ToUpperInvariant();
-        if (code.Length > 0)
-        {
-            coupon = await db.Coupons.AsNoTracking().FirstOrDefaultAsync(c => c.Code == code, ct);
-            // Mismo mensaje para cupón inexistente o apagado: no revela qué códigos existen.
-            if (coupon is null || !coupon.IsActive) return Fail("Ese cupón no es válido.");
-            if (coupon.ExpiresAt is { } exp && exp <= now) return Fail("Ese cupón ya venció.");
-            // Administradores: sin límite de usos (pruebas, regalos, ventas asistidas). Vencimiento y apagado sí cuentan.
-            if (!allowReuse && coupon.MaxUses is { } max && coupon.Uses >= max) return Fail("Ese cupón ya se agotó.");
-            if (coupon.Product is { } cprod && cprod != item.Product) return Fail("Ese cupón no aplica a este producto.");
-            if (coupon.Plan is { } cp && cp != plan) return Fail($"Ese cupón solo aplica al plan {cp}.");
-            if (!allowReuse && await db.Payments.AnyAsync(p => p.UserId == userId && p.CouponCode == code && p.Status == PaymentStatus.Paid, ct))
-                return Fail("Ya usaste ese cupón.");
-
-            final = coupon.Percent >= 100
-                ? 0
-                : Math.Min(promoPrice, Math.Max(PlanPromotion.MinFinalCents, (int)Math.Round(promoPrice * (100 - coupon.Percent) / 100.0)));
-        }
+        var (final, coupon, error) = await ApplyCouponAsync(userId, item.Product, plan, promoPrice, couponCode, allowReuse, now, ct);
+        if (error is not null) return Fail(error);
         return new(item, plan, listPrice, promoPrice, final, coupon, null, monthly);
+    }
+
+    /// <summary>Valida el cupón y calcula el precio final. <paramref name="plan"/> null: el cobro no es de un plan (un extra) y un cupón ligado a un plan no aplica.</summary>
+    private async Task<(int Final, Coupon? Coupon, string? Error)> ApplyCouponAsync(Guid userId, string product, CardPlan? plan, int promoPrice, string? couponCode, bool allowReuse, DateTime now, CancellationToken ct)
+    {
+        var code = (couponCode ?? "").Trim().ToUpperInvariant();
+        if (code.Length == 0) return (promoPrice, null, null);
+        var coupon = await db.Coupons.AsNoTracking().FirstOrDefaultAsync(c => c.Code == code, ct);
+        // Mismo mensaje para cupón inexistente o apagado: no revela qué códigos existen.
+        if (coupon is null || !coupon.IsActive) return (0, null, "Ese cupón no es válido.");
+        if (coupon.ExpiresAt is { } exp && exp <= now) return (0, null, "Ese cupón ya venció.");
+        // Administradores: sin límite de usos (pruebas, regalos, ventas asistidas). Vencimiento y apagado sí cuentan.
+        if (!allowReuse && coupon.MaxUses is { } max && coupon.Uses >= max) return (0, null, "Ese cupón ya se agotó.");
+        if (coupon.Product is { } cprod && cprod != product) return (0, null, "Ese cupón no aplica a este producto.");
+        if (coupon.Plan is { } cp && cp != plan) return (0, null, plan is null ? "Ese cupón no aplica a este producto." : $"Ese cupón solo aplica al plan {cp}.");
+        if (!allowReuse && await db.Payments.AnyAsync(p => p.UserId == userId && p.CouponCode == code && p.Status == PaymentStatus.Paid, ct))
+            return (0, null, "Ya usaste ese cupón.");
+        var final = coupon.Percent >= 100
+            ? 0
+            : Math.Min(promoPrice, Math.Max(PlanPromotion.MinFinalCents, (int)Math.Round(promoPrice * (100 - coupon.Percent) / 100.0)));
+        return (final, coupon, null);
+    }
+
+    /// <summary>Precio de un extra para una invitación (mesa de regalos, álbum). Pago único; no cambia el plan ni la vigencia.</summary>
+    public record ExtraQuote(Invitation? Invitation, string Key, int ListCents, int FinalCents, Coupon? Coupon, string? Error)
+    {
+        public int DiscountCents => ListCents - FinalCents;
+    }
+
+    public async Task<ExtraQuote> QuoteExtraAsync(Guid userId, Guid invitationId, string? key, string? couponCode, CancellationToken ct = default, bool allowReuse = false)
+    {
+        var k = (key ?? "").Trim().ToLowerInvariant();
+        ExtraQuote Fail(string msg) => new(null, k, 0, 0, null, msg);
+        if (!InvitationExtras.IsKey(k)) return Fail("Extra no válido.");
+        var inv = await db.Invitations.AsNoTracking().FirstOrDefaultAsync(i => i.Id == invitationId && i.UserId == userId, ct);
+        if (inv is null) return Fail("Invitación no encontrada.");
+        if ((await ExtraAccess.OfAsync(db, inv, ct)).Contains(k)) return Fail($"Tu invitación ya tiene {InvitationExtras.Name(k)}.");
+        var ps = await db.PlanSettings.AsNoTracking().FirstOrDefaultAsync(p => p.Product == InvitationExtras.Product && p.Code == k, ct);
+        // Apagado en Admin (como el álbum mientras se construye): se muestra como «muy pronto» y no se cobra.
+        if (ps is null || !ps.IsActive || ps.PriceCents <= 0) return Fail($"{InvitationExtras.Name(k)} estará disponible muy pronto.");
+        var (final, coupon, error) = await ApplyCouponAsync(userId, InvitationExtras.Product, null, ps.PriceCents, couponCode, allowReuse, DateTime.UtcNow, ct);
+        return error is not null ? Fail(error) : new(inv, k, ps.PriceCents, final, coupon, null);
+    }
+
+    public async Task<CheckoutResult> CreateExtraCheckoutAsync(Guid userId, string email, Guid invitationId, string? key, string? couponCode = null, CancellationToken ct = default, bool allowReuse = false)
+    {
+        var q = await QuoteExtraAsync(userId, invitationId, key, couponCode, ct, allowReuse);
+        if (q.Error is not null) return new(null, q.Error);
+        var inv = q.Invitation!;
+        var free = q.FinalCents == 0;
+        var payment = new Payment
+        {
+            CardId = inv.Id,
+            Product = InvitationExtras.Product,
+            Extra = q.Key,
+            UserId = userId,
+            CardTitle = inv.Title.Length > 100 ? inv.Title[..100] : inv.Title,
+            Provider = free ? "Coupon" : provider.Name,
+            Plan = inv.Plan,
+            AmountCents = q.FinalCents,
+            Months = 0,
+            CouponCode = q.Coupon?.Code,
+            DiscountCents = q.Coupon is null ? 0 : q.DiscountCents,
+            Currency = _opt.Currency,
+        };
+        db.Payments.Add(payment);
+        await db.SaveChangesAsync(ct);
+        if (free)
+        {
+            await ApplyPaidAsync(payment.Id, ct);
+            return new($"{PublicUrl}/pago/exito?payment={payment.Id}", null);
+        }
+        var session = await provider.CreateCheckoutAsync(new CheckoutRequest(
+            payment.Id, $"{InvitationExtras.Name(q.Key)}: {inv.Title}", payment.AmountCents, payment.Currency, email,
+            SuccessUrl: $"{PublicUrl}/pago/exito?payment={payment.Id}",
+            CancelUrl: $"{PublicUrl}/invitaciones/{inv.Id}"), ct);
+        payment.ProviderSessionId = session.Id;
+        await db.SaveChangesAsync(ct);
+        return new(session.Url, null);
     }
 
     public async Task<CheckoutResult> CreateCheckoutAsync(Guid userId, string email, Guid cardId, CardPlan? requested, string? couponCode = null, CancellationToken ct = default, bool allowReuse = false, bool monthly = false)
@@ -239,6 +300,7 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
     private async Task ApplyPaidAsync(Guid paymentId, CancellationToken ct, bool sendEmails = true)
     {
         var payment = await db.Payments.AsNoTracking().FirstAsync(p => p.Id == paymentId, ct);
+        if (payment.Product == InvitationExtras.Product) { await ApplyExtraPaidAsync(payment, ct, sendEmails); return; }
         Card? card = null;
         Invitation? inv = null;
         if (payment.Product == Products.Invitations) inv = await db.Invitations.FirstOrDefaultAsync(i => i.Id == payment.CardId, ct);
@@ -262,17 +324,7 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
                 .SetProperty(p => p.PeriodEnd, end), ct);
         if (claimed == 0) return;
 
-        // Folio consecutivo del recibo. Si dos pagos coinciden, el índice único obliga a reintentar con el siguiente número.
-        for (var attempt = 0; attempt < 5; attempt++)
-        {
-            var next = (await db.Payments.MaxAsync(p => p.ReceiptNumber, ct) ?? 0) + 1;
-            try
-            {
-                await db.Payments.Where(p => p.Id == paymentId).ExecuteUpdateAsync(s => s.SetProperty(p => p.ReceiptNumber, next), ct);
-                break;
-            }
-            catch (DbUpdateException) when (attempt < 4) { }
-        }
+        await AssignReceiptAsync(paymentId, ct);
 
         // Los usos de un administrador no cuentan: no le gastan el cupo a los clientes.
         if (payment.CouponCode is { } used && !await IsAdminAsync(payment.UserId, ct))
@@ -301,5 +353,40 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
         card.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
         if (sendEmails) await notify.PaymentPaidAsync(paymentId, firstPublish);
+    }
+
+    /// <summary>Extra pagado: queda activo en la invitación. No toca el plan, la vigencia ni el estado de publicación.</summary>
+    private async Task ApplyExtraPaidAsync(Payment payment, CancellationToken ct, bool sendEmails)
+    {
+        var now = DateTime.UtcNow;
+        var claimed = await db.Payments.Where(p => p.Id == payment.Id && p.Status == PaymentStatus.Pending)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PaymentStatus.Paid).SetProperty(p => p.PaidAt, now), ct);
+        if (claimed == 0) return;
+        await AssignReceiptAsync(payment.Id, ct);
+        if (payment.CouponCode is { } used && !await IsAdminAsync(payment.UserId, ct))
+            await db.Coupons.Where(c => c.Code == used).ExecuteUpdateAsync(s => s.SetProperty(c => c.Uses, c => c.Uses + 1), ct);
+        var key = payment.Extra ?? "";
+        if (InvitationExtras.IsKey(key) && !await db.InvitationExtras.AnyAsync(x => x.InvitationId == payment.CardId && x.Key == key, ct))
+        {
+            db.InvitationExtras.Add(new InvitationExtra { InvitationId = payment.CardId, Key = key, Source = InvitationExtras.SourcePaid, PaymentId = payment.Id, CreatedAt = now });
+            try { await db.SaveChangesAsync(ct); }
+            catch (DbUpdateException) { /* el índice único lo protege si webhook y confirmación llegan a la vez */ }
+        }
+        if (sendEmails) await notify.PaymentPaidAsync(payment.Id, false);
+    }
+
+    /// <summary>Folio consecutivo del recibo. Si dos pagos coinciden, el índice único obliga a reintentar con el siguiente número.</summary>
+    private async Task AssignReceiptAsync(Guid paymentId, CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var next = (await db.Payments.MaxAsync(p => p.ReceiptNumber, ct) ?? 0) + 1;
+            try
+            {
+                await db.Payments.Where(p => p.Id == paymentId).ExecuteUpdateAsync(s => s.SetProperty(p => p.ReceiptNumber, next), ct);
+                break;
+            }
+            catch (DbUpdateException) when (attempt < 4) { }
+        }
     }
 }
