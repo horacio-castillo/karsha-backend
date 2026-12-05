@@ -8,7 +8,7 @@ using TarjetasPro.Infrastructure;
 
 namespace TarjetasPro.Api.Controllers;
 
-public record ProductRequest(string? Key, string? Name, string? Description, bool IsActive, int SortOrder, bool ComingSoon = false, bool SellsMonthly = false, int MonthlySavePct = 80);
+public record ProductRequest(string? Key, string? Name, string? Description, bool IsActive, int SortOrder, bool ComingSoon = false, bool SellsMonthly = false, int MonthlySavePct = 60);
 public record PlanRequest(string? Product, string? Code, string? Name, string? Tagline, int PriceCents, string[]? Features, bool IsHighlighted, bool IsActive, int SortOrder, int Months = 12);
 
 /// <summary>Planes y precios por producto, administrados desde el panel.</summary>

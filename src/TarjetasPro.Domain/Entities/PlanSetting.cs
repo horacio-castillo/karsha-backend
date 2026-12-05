@@ -16,13 +16,13 @@ public class ProductSetting
     /// <summary>Además del pago normal de cada plan, se puede pagar un solo mes (cobro único, sin cargo automático). Nunca en invitaciones.</summary>
     public bool SellsMonthly { get; set; }
     /// <summary>Cuánto se ahorra con el pago normal frente a pagar mes a mes (1–95 %). El precio mensual de cada plan sale de aquí.</summary>
-    public int MonthlySavePct { get; set; } = 80;
+    public int MonthlySavePct { get; set; } = 60;
 
     /// <summary>Precio mensual mínimo: por debajo la comisión del cobro se come el pago.</summary>
     public const int MinMonthlyCents = 4000;
 
     /// <summary>Precio de un mes para un plan: lo que cuesta un mes del plan normal ÷ (1 − ahorro),
-    /// redondeado al peso hacia arriba y nunca menos de $40. Ej.: $800 al año con 80 % → $334 al mes.</summary>
+    /// redondeado al peso hacia arriba y nunca menos de $40. Ej.: $800 al año con 60 % → $167 al mes.</summary>
     public int? MonthlyCents(int priceCents, int months)
     {
         if (!SellsMonthly || priceCents <= 0 || Key == Products.Invitations) return null;
