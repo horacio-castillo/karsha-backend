@@ -18,6 +18,7 @@ public record InvitationInput(string? Title, Guid TemplateId, string? Slug, Dict
 public record InvitationPreviewRequest(Guid TemplateId, Dictionary<string, string>? Data, CanvasDoc? Canvas = null);
 public record GuestInput(string? Name, string? Phone, int Passes = 1);
 public record AddGuestsRequest(GuestInput[]? Guests);
+public record GiftReceivedRequest(bool Received);
 
 /// <summary>Invitaciones del anfitrión: datos del evento, lista de invitados y panel de respuestas.</summary>
 [ApiController]
@@ -48,6 +49,8 @@ public class InvitationsController(AppDbContext db) : ControllerBase
                 i.Id, i.Title, i.Slug, Status = i.Status.ToString(), i.EventDate, TemplateName = i.Template!.Name,
                 Plan = i.Plan.ToString(), i.ExpiresAt, Paid = i.PaidAt != null, PlanLocked = i.PaidAt != null && i.ExpiresAt != null && i.ExpiresAt > now,
                 IsCanvas = i.CanvasJson != null,
+                // Portada premium (ver InvitationPlans.PremiumPrefix): el diálogo de pago ofrece solo el plan Premium.
+                IsPremium = i.SectionsJson != null && i.SectionsJson.Contains("\"premium-"),
                 Guests = i.Guests.Count,
                 Confirmed = i.Guests.Where(g => g.Status == GuestStatus.Confirmed).Sum(g => g.ConfirmedPasses),
                 Declined = i.Guests.Count(g => g.Status == GuestStatus.Declined),
@@ -142,6 +145,10 @@ public class InvitationsController(AppDbContext db) : ControllerBase
         var inv = await Find(id, withTemplate: false);
         if (inv is null) return NotFound();
         var clean = SectionRules.Sanitize(r);
+        // Ya pagada con un plan menor: el diseño premium pide subir a Premium (antes de pagar se puede probar libremente).
+        if (InvitationPlans.IsPremiumCover(clean.Cover?.Type) && InvitationPlans.IsActive(inv, DateTime.UtcNow) && !InvitationPlans.AllowsPremium(inv.Plan)
+            && !InvitationPlans.IsPremiumCover(SectionRules.Parse(inv.SectionsJson)?.Cover?.Type))
+            return Bad("Ese diseño es premium. Mejora tu invitación al plan Premium para usarlo.");
         inv.SectionsJson = SectionRules.Serialize(clean);
         inv.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
@@ -345,6 +352,72 @@ public class InvitationsController(AppDbContext db) : ControllerBase
         inv.SeatingJson = SeatingRules.Serialize(clean);
         await db.SaveChangesAsync();
         return Ok(new { Allowed = true, clean.Tables, clean.Assign });
+    }
+
+    // ---------- Lista de regalos ----------
+
+    /// <summary>Lo que apartaron y aportaron los invitados, renglón por renglón, más los avisos por revisar.</summary>
+    [HttpGet("{id:guid}/gifts")]
+    [Authorize(Policy = Permissions.CardsViewOwn)]
+    public async Task<IActionResult> Gifts(Guid id)
+    {
+        var inv = await Find(id);
+        if (inv is null) return NotFound();
+        var items = SectionRules.RegistryItems(SectionRules.Parse(inv.SectionsJson));
+        var names = await db.Guests.AsNoTracking().Where(g => g.InvitationId == id).ToDictionaryAsync(g => g.Id, g => g.Name);
+        var claims = await db.GiftClaims.AsNoTracking().Where(c => c.InvitationId == id).OrderByDescending(c => c.CreatedAt).ToListAsync();
+        var byItem = items.ToDictionary(i => i.Id);
+        object Row(GiftClaim c) => new
+        {
+            c.Id, c.ItemId, ItemName = byItem.TryGetValue(c.ItemId, out var it) ? it.Name : null, Kind = c.Kind.ToString(),
+            Guest = names.GetValueOrDefault(c.GuestId) ?? "Invitado", c.AmountCents, c.Note, c.Received, c.CreatedAt,
+        };
+        var contributions = claims.Where(c => c.Kind == GiftClaimKind.Contribution).ToList();
+        return Ok(new
+        {
+            Items = items.Select(i => new
+            {
+                i.Id, i.Name, i.IsFund, i.AmountCents,
+                ReservedBy = claims.Where(c => c.ItemId == i.Id && c.Kind == GiftClaimKind.Reserve).Select(Row).FirstOrDefault(),
+                RaisedCents = contributions.Where(c => c.ItemId == i.Id && c.Received).Sum(c => c.AmountCents ?? 0),
+                PendingCents = contributions.Where(c => c.ItemId == i.Id && !c.Received).Sum(c => c.AmountCents ?? 0),
+            }),
+            Contributions = contributions.Select(Row),
+            Totals = new
+            {
+                Gifts = items.Count(i => !i.IsFund),
+                Reserved = items.Count(i => !i.IsFund && claims.Any(c => c.ItemId == i.Id && c.Kind == GiftClaimKind.Reserve)),
+                ReceivedCents = contributions.Where(c => c.Received).Sum(c => c.AmountCents ?? 0),
+                ToReview = contributions.Count(c => !c.Received),
+            },
+        });
+    }
+
+    /// <summary>Los anfitriones confirman (o desmarcan) que el dinero de una aportación ya llegó a su cuenta.</summary>
+    [HttpPost("{id:guid}/gifts/{claimId:guid}/received")]
+    [Authorize(Policy = Permissions.CardsEditOwn)]
+    public async Task<IActionResult> GiftReceived(Guid id, Guid claimId, GiftReceivedRequest r)
+    {
+        if (await Find(id) is null) return NotFound();
+        var c = await db.GiftClaims.FirstOrDefaultAsync(x => x.Id == claimId && x.InvitationId == id && x.Kind == GiftClaimKind.Contribution);
+        if (c is null) return NotFound();
+        c.Received = r.Received;
+        c.ReceivedAt = r.Received ? DateTime.UtcNow : null;
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    /// <summary>Quita un apartado (el regalo vuelve a estar libre) o un aviso de aportación que no llegó.</summary>
+    [HttpDelete("{id:guid}/gifts/{claimId:guid}")]
+    [Authorize(Policy = Permissions.CardsEditOwn)]
+    public async Task<IActionResult> DeleteGiftClaim(Guid id, Guid claimId)
+    {
+        if (await Find(id) is null) return NotFound();
+        var c = await db.GiftClaims.FirstOrDefaultAsync(x => x.Id == claimId && x.InvitationId == id);
+        if (c is null) return NotFound();
+        db.GiftClaims.Remove(c);
+        await db.SaveChangesAsync();
+        return NoContent();
     }
 
     // ---------- Utilidades ----------

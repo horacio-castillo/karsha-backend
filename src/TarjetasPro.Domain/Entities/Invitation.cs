@@ -71,6 +71,17 @@ public static class InvitationPlans
     /// <summary>El plano de mesas se incluye solo en el plan más alto.</summary>
     public static bool AllowsSeating(CardPlan plan) => plan >= CardPlan.Pro;
 
+    /// <summary>Plan más alto de invitaciones («Premium»): el único que incluye los diseños premium.</summary>
+    public const CardPlan Premium = CardPlan.ProMax;
+
+    /// <summary>Las portadas premium se reconocen por su clave: «premium-…».</summary>
+    public const string PremiumPrefix = "premium-";
+
+    public static bool IsPremiumCover(string? coverKey) => coverKey?.StartsWith(PremiumPrefix, StringComparison.Ordinal) == true;
+
+    /// <summary>¿El plan incluye los diseños premium?</summary>
+    public static bool AllowsPremium(CardPlan plan) => plan >= Premium;
+
     /// <summary>¿Tiene un pago vigente (se puede publicar)?</summary>
     public static bool IsActive(Invitation i, DateTime now) => i.PaidAt != null && i.ExpiresAt != null && i.ExpiresAt > now;
 }

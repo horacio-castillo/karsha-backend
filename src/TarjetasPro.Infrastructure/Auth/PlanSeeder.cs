@@ -66,20 +66,22 @@ public static class PlanSeeder
         // Invitaciones: tres niveles que se distinguen por cuántos invitados admiten (el límite vive en InvitationPlans). Los precios se ajustan en Admin → Productos y planes.
         var haveInv = await db.PlanSettings.Where(p => p.Product == Products.Invitations).Select(p => p.Code).ToListAsync();
         // Una invitación se paga una sola vez por evento: $299, $499 y $799 (la migración InvitationPrices pone los mismos).
-        static int InvitationPrice(CardPlan plan) => plan switch { CardPlan.Sencilla => 29900, CardPlan.Media => 49900, _ => 79900 };
+        // Premium (ProMax): el más caro, con los diseños premium; se agrega solo a las bases que ya tenían los otros tres.
+        static int InvitationPrice(CardPlan plan) => plan switch { CardPlan.Sencilla => 29900, CardPlan.Media => 49900, CardPlan.Pro => 79900, _ => 119900 };
         void AddInv(CardPlan plan, int order, string tagline, bool star, params string[] features)
         {
             var code = plan.ToString().ToLowerInvariant();
             if (haveInv.Contains(code)) return;
             db.PlanSettings.Add(new PlanSetting
             {
-                Product = Products.Invitations, Code = code, Plan = plan, Name = plan.ToString(), Tagline = tagline,
+                Product = Products.Invitations, Code = code, Plan = plan, Name = plan == InvitationPlans.Premium ? "Premium" : plan.ToString(), Tagline = tagline,
                 PriceCents = InvitationPrice(plan), Features = string.Join('\n', features), IsHighlighted = star, SortOrder = order,
             });
         }
         AddInv(CardPlan.Sencilla, 1, "Para eventos pequeños", false, $"Hasta {InvitationPlans.GuestLimit(CardPlan.Sencilla)} invitados", "Enlace personal para cada invitado", "Confirmación por WhatsApp y panel de respuestas");
         AddInv(CardPlan.Media, 2, "Para eventos medianos", true, "Todo lo de Sencilla", $"Hasta {InvitationPlans.GuestLimit(CardPlan.Media)} invitados");
         AddInv(CardPlan.Pro, 3, "Para eventos grandes", false, "Todo lo de Media", $"Hasta {InvitationPlans.GuestLimit(CardPlan.Pro)} invitados", "Diseño libre en el lienzo: arrastra textos, fotos, botones y formas");
+        AddInv(InvitationPlans.Premium, 4, "Diseños de autor", false, "Todo lo de Pro", "Diseños premium: sobre que se abre, ilustraciones y adornos en cada sección", "Pantalla de bienvenida con música", "La invitación más elegante para tu evento");
         await db.SaveChangesAsync();
     }
 }

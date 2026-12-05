@@ -12,6 +12,8 @@ using TarjetasPro.Infrastructure;
 namespace TarjetasPro.Api.Controllers;
 
 public record RespondRequest(string? Token, bool Attending, int Passes = 1, string? Message = null);
+public record GiftReserveRequest(string? Token);
+public record GiftContributeRequest(string? Token, decimal Amount, string? Note = null);
 
 /// <summary>Lo que ve el invitado: la invitación con su nombre y el formulario para confirmar. Anónimo; el token personal identifica al invitado.</summary>
 [ApiController]
@@ -54,6 +56,7 @@ public class PublicInvitationsController(AppDbContext db) : ControllerBase
         {
             inv.Slug, Title = name, Html = html, inv.EventDate,
             Sections = sections,
+            Gifts = SectionRules.RegistryItems(sections).Count > 0 ? await GiftState(inv.Id, guest?.Id) : null,
             EventPassed = InvitationPlans.EventPassed(inv.EventDate, DateTime.UtcNow),
             Guest = guest is null ? null : new
             {
@@ -94,6 +97,93 @@ public class PublicInvitationsController(AppDbContext db) : ControllerBase
         await db.SaveChangesAsync();
         return Ok(new { status = guest.Status.ToString(), guest.ConfirmedPasses });
     }
+
+    // ---------- Lista de regalos ----------
+
+    /// <summary>El invitado aparta un regalo para que nadie más lo compre.</summary>
+    [HttpPost("{slug}/gifts/{itemId}/reserve")]
+    public async Task<IActionResult> Reserve(string slug, string itemId, GiftReserveRequest r)
+    {
+        var (inv, guest, item, error) = await GiftContext(slug, itemId, r.Token);
+        if (error is not null) return error;
+        if (item!.IsFund) return Bad("Este regalo es un fondo: en lugar de apartarlo, puedes aportar.");
+        var taken = await db.GiftClaims.Where(c => c.InvitationId == inv!.Id && c.ItemId == item.Id && c.Kind == GiftClaimKind.Reserve).ToListAsync();
+        if (taken.Any(c => c.GuestId == guest!.Id)) return Ok(new { gifts = await GiftState(inv!.Id, guest!.Id) });
+        if (taken.Count > 0) return Conflict(new { errors = new[] { "Alguien más ya apartó este regalo. Elige otro de la lista." }, gifts = await GiftState(inv!.Id, guest!.Id) });
+        db.GiftClaims.Add(new GiftClaim { InvitationId = inv!.Id, GuestId = guest!.Id, ItemId = item.Id, Kind = GiftClaimKind.Reserve });
+        await db.SaveChangesAsync();
+        return Ok(new { gifts = await GiftState(inv.Id, guest.Id) });
+    }
+
+    /// <summary>El invitado suelta un regalo que había apartado.</summary>
+    [HttpDelete("{slug}/gifts/{itemId}/reserve")]
+    public async Task<IActionResult> Unreserve(string slug, string itemId, [FromQuery(Name = "g")] string? token)
+    {
+        var (inv, guest, item, error) = await GiftContext(slug, itemId, token);
+        if (error is not null) return error;
+        var mine = await db.GiftClaims.Where(c => c.InvitationId == inv!.Id && c.ItemId == item!.Id && c.Kind == GiftClaimKind.Reserve && c.GuestId == guest!.Id).ToListAsync();
+        db.GiftClaims.RemoveRange(mine);
+        await db.SaveChangesAsync();
+        return Ok(new { gifts = await GiftState(inv!.Id, guest!.Id) });
+    }
+
+    /// <summary>
+    /// El invitado avisa que transfirió a un fondo. El dinero no pasa por KARSHA: esto solo deja el aviso
+    /// para que los anfitriones lo revisen en su cuenta y lo marquen como recibido.
+    /// </summary>
+    [HttpPost("{slug}/gifts/{itemId}/contribute")]
+    public async Task<IActionResult> Contribute(string slug, string itemId, GiftContributeRequest r)
+    {
+        var (inv, guest, item, error) = await GiftContext(slug, itemId, r.Token);
+        if (error is not null) return error;
+        if (!item!.IsFund) return Bad("Este regalo se aparta; las aportaciones son para los fondos.");
+        var cents = (int)Math.Round(Math.Clamp(r.Amount, 0, 2_000_000) * 100);
+        if (cents < 100 || cents > GiftClaim.MaxAmountCents) return Bad("Escribe cuánto aportaste, entre $1 y $1,000,000.");
+        var mine = await db.GiftClaims.CountAsync(c => c.InvitationId == inv!.Id && c.GuestId == guest!.Id && c.Kind == GiftClaimKind.Contribution);
+        if (mine >= GiftClaim.MaxNoticesPerGuest) return Bad("Ya enviaste varios avisos. Si hay un error, escríbele directo a los anfitriones.");
+        var note = (r.Note ?? "").Trim();
+        db.GiftClaims.Add(new GiftClaim
+        {
+            InvitationId = inv!.Id, GuestId = guest!.Id, ItemId = item.Id, Kind = GiftClaimKind.Contribution, AmountCents = cents,
+            Note = note.Length == 0 ? null : note[..Math.Min(note.Length, 200)],
+        });
+        await db.SaveChangesAsync();
+        return Ok(new { gifts = await GiftState(inv.Id, guest.Id) });
+    }
+
+    /// <summary>
+    /// Estado de cada renglón para quien mira la invitación. A los demás invitados nunca se les dice quién apartó:
+    /// solo «apartado». Los fondos suman lo que los anfitriones ya marcaron como recibido.
+    /// </summary>
+    private async Task<List<object>> GiftState(Guid invitationId, Guid? guestId)
+    {
+        var claims = await db.GiftClaims.AsNoTracking().Where(c => c.InvitationId == invitationId).ToListAsync();
+        return claims.GroupBy(c => c.ItemId).Select(g => (object)new
+        {
+            ItemId = g.Key,
+            Reserved = g.Any(c => c.Kind == GiftClaimKind.Reserve),
+            Mine = guestId is { } me && g.Any(c => c.Kind == GiftClaimKind.Reserve && c.GuestId == me),
+            RaisedCents = g.Where(c => c.Kind == GiftClaimKind.Contribution && c.Received).Sum(c => c.AmountCents ?? 0),
+            Givers = g.Where(c => c.Kind == GiftClaimKind.Contribution && c.Received).Select(c => c.GuestId).Distinct().Count(),
+            MyPendingCents = guestId is { } me2 ? g.Where(c => c.Kind == GiftClaimKind.Contribution && !c.Received && c.GuestId == me2).Sum(c => c.AmountCents ?? 0) : 0,
+        }).ToList();
+    }
+
+    /// <summary>Invitación abierta, invitado con su enlace personal y un renglón que exista en la lista de regalos.</summary>
+    private async Task<(Invitation? Inv, Guest? Guest, SectionRules.RegistryItem? Item, IActionResult? Error)> GiftContext(string slug, string itemId, string? token)
+    {
+        var inv = await Load(slug);
+        if (inv is null) return (null, null, null, NotFound());
+        if (!IsOpen(inv)) return (null, null, null, Closed(inv));
+        if (string.IsNullOrWhiteSpace(token)) return (null, null, null, Bad("Abre tu invitación desde el enlace que te enviaron para apartar o aportar."));
+        var guest = await db.Guests.FirstOrDefaultAsync(g => g.InvitationId == inv.Id && g.Token == token);
+        if (guest is null) return (null, null, null, NotFound());
+        var item = SectionRules.RegistryItems(SectionRules.Parse(inv.SectionsJson)).FirstOrDefault(i => i.Id == itemId);
+        if (item is null) return (null, null, null, NotFound(new { errors = new[] { "Ese regalo ya no está en la lista." } }));
+        return (inv, guest, item, null);
+    }
+
+    private BadRequestObjectResult Bad(string msg) => BadRequest(new { errors = new[] { msg } });
 
     /// <summary>Publicada y con plan vigente: la única que recibe visitas y confirmaciones.</summary>
     private static bool IsOpen(Invitation inv) =>

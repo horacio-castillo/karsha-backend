@@ -22,7 +22,7 @@ public static partial class SectionRules
     public static readonly HashSet<string> Types =
     [
         "welcome", "countdown", "places", "schedule", "dresscode", "gifts", "bank", "lodging", "gallery", "song", "video",
-        "padrinos", "parents", "quote", "story", "faq", "hashtag", "notes", "rsvp", "contact", "calendar", "transport", "menu", "thanks",
+        "padrinos", "parents", "quote", "story", "faq", "hashtag", "notes", "rsvp", "contact", "calendar", "transport", "menu", "thanks", "registry",
     ];
 
     public const int MaxSections = 30;
@@ -46,12 +46,14 @@ public static partial class SectionRules
 
         var list = new List<Section>();
         var ids = new HashSet<string>();
+        var itemIds = new HashSet<string>();
         foreach (var s in input?.Sections ?? [])
         {
             if (list.Count >= MaxSections) break;
             if (s?.Type is not { } type || !Types.Contains(type)) continue;
             var id = s.Id is { } i && IdRx().IsMatch(i) && ids.Add(i) ? i : NewId(ids);
             var items = (s.Items ?? []).Take(MaxItems).Select(CleanFields).Where(d => d.Count > 0).ToList();
+            if (type == RegistryType) StampItemIds(items, itemIds);
             list.Add(new Section(id, type, s.Visible, CleanFields(s.Fields), items));
         }
         var cover = input?.Cover is { Type: { } style } c && ThemeRx().IsMatch(style) ? new Section("cover", style, true, CleanFields(c.Fields)) : null;
@@ -93,6 +95,43 @@ public static partial class SectionRules
         if (v.StartsWith("/uploads/", StringComparison.Ordinal) && !v.Contains("..")) return true;
         if (v.StartsWith("tel:", StringComparison.OrdinalIgnoreCase) || v.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) return v.Length < 200;
         return Uri.TryCreate(v, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp);
+    }
+
+    // ---------- Lista de regalos ----------
+
+    /// <summary>Sección «Lista de regalos»: regalos que se apartan y fondos que reciben aportaciones.</summary>
+    public const string RegistryType = "registry";
+    /// <summary>Valor del campo «kind» de un renglón que es fondo (todo lo demás es un regalo para apartar).</summary>
+    public const string FundKind = "Fondo";
+
+    /// <summary>Renglón de la lista de regalos ya interpretado. AmountCents es el precio del regalo o la meta del fondo.</summary>
+    public record RegistryItem(string Id, bool IsFund, string Name, int? AmountCents);
+
+    /// <summary>
+    /// Cada renglón de la lista guarda un «id» estable: los apartados y aportaciones apuntan a él.
+    /// Se respeta el que ya trae (si es válido y no se repite) para no perder lo apartado al editar.
+    /// </summary>
+    private static void StampItemIds(List<Dictionary<string, string>> items, HashSet<string> taken)
+    {
+        foreach (var it in items)
+            if (!(it.TryGetValue("id", out var v) && IdRx().IsMatch(v) && taken.Add(v))) it["id"] = NewId(taken);
+    }
+
+    /// <summary>Renglones de las listas de regalos visibles, con nombre.</summary>
+    public static List<RegistryItem> RegistryItems(InvitationSections? s) =>
+        (s?.Sections ?? []).Where(x => x.Type == RegistryType && x.Visible)
+            .SelectMany(x => x.Items ?? [])
+            .Where(it => it.TryGetValue("id", out var id) && !string.IsNullOrWhiteSpace(id) && it.TryGetValue("name", out var n) && !string.IsNullOrWhiteSpace(n))
+            .Select(it => new RegistryItem(it["id"], it.GetValueOrDefault("kind") == FundKind, it["name"].Trim(), ParsePesos(it.GetValueOrDefault("price"))))
+            .ToList();
+
+    /// <summary>«$2,890», «2890.50» o «2 890» → centavos. Vacío o raro → null.</summary>
+    public static int? ParsePesos(string? raw)
+    {
+        var t = new string((raw ?? "").Where(c => char.IsDigit(c) || c == '.').ToArray());
+        if (t.Length == 0 || !decimal.TryParse(t, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var v)) return null;
+        if (v <= 0 || v > 1_000_000) return null;
+        return (int)Math.Round(v * 100);
     }
 
     private static string NewId(HashSet<string> taken)

@@ -24,6 +24,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
     public DbSet<Invitation> Invitations => Set<Invitation>();
     public DbSet<Guest> Guests => Set<Guest>();
+    public DbSet<GiftClaim> GiftClaims => Set<GiftClaim>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
 
@@ -213,6 +214,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(g => new { g.InvitationId, g.Status });
             e.Property(g => g.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(g => g.Message).HasMaxLength(300);
+        });
+
+        // Sin FK a la invitación: el borrado en cascada llega por el invitado (invitación → invitados → regalos).
+        builder.Entity<GiftClaim>(e =>
+        {
+            e.Property(c => c.ItemId).HasMaxLength(24).IsRequired();
+            e.Property(c => c.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(c => c.Note).HasMaxLength(200);
+            e.HasIndex(c => new { c.InvitationId, c.ItemId });
+            e.HasOne<Guest>().WithMany().HasForeignKey(c => c.GuestId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<CardClick>(e =>

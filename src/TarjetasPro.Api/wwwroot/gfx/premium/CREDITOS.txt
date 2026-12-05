@@ -1,0 +1,20 @@
+Piezas de los diseños premium de invitación (plan Premium). Agregadas el 2026-12-04.
+
+Acuarelas botánicas (recortadas, papel quitado; dominio público / CC0):
+rosa-rosa        Redouté, Les Roses: Rosa indica (Cleveland Museum of Art 1955.473, CC0)
+                 https://commons.wikimedia.org/wiki/File:Henry_Joseph_Redouté_-_Les_Roses-_Rosa_indica_-_1955.473_-_Cleveland_Museum_of_Art.jpg
+rosa-blanca      Redouté, Les Roses: Rosa damascena subalba (Cleveland Museum of Art 1965.291, CC0)
+                 https://commons.wikimedia.org/wiki/File:Henry_Joseph_Redouté_-_Les_Roses-_Rosa_Damascena,_subalba_-_1965.291_-_Cleveland_Museum_of_Art.jpg
+rosa-silvestre   Redouté, Les Roses: Rosa cinnamomea (Cleveland Museum of Art 1955.472, CC0)
+                 https://commons.wikimedia.org/wiki/File:Henry_Joseph_Redouté_-_Les_Roses-_Rosa_cinnamomea_-_1955.472_-_Cleveland_Museum_of_Art.jpg
+rosa-coral       Redouté, Les Roses: Rosa villosa terebenthina (Cleveland Museum of Art 1965.296, CC0)
+                 https://commons.wikimedia.org/wiki/File:Henry_Joseph_Redouté_-_Les_Roses-_Rosa_Villosa_Terebenthina_-_1965.296_-_Cleveland_Museum_of_Art.jpg
+olivo            Köhler's Medizinal-Pflanzen (1887), lámina 109, Olea europaea (dominio público)
+                 https://commons.wikimedia.org/wiki/File:Köhler's_Medizinal-Pflanzen_in_naturgetreuen_Abbildungen_mit_kurz_erläuterndem_Texte_(Plate_109)_(8232783218).jpg
+
+Fotos (Unsplash, https://unsplash.com/license, uso comercial libre, sin atribución obligatoria):
+sello-lino       https://unsplash.com/photos/kkIyF9RvnKk
+sobre-liston     https://unsplash.com/photos/dfYQp0YZQdU
+sobre-liston-2   https://unsplash.com/photos/WURF-2BWgPI
+tarjeta-rosas    https://unsplash.com/photos/IP70EVPkjNs
+tarjeta-lino     https://unsplash.com/photos/UIlhNbiPWBE

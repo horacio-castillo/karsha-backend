@@ -47,7 +47,9 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
             // Pagar publica la invitación: antes de cobrar se revisa que no salga en blanco.
             if (PublishRules.Message(inv, "pagar") is { } incomplete) return Fail(incomplete);
             var wanted = requested ?? inv.Plan;
-            if (!Enum.IsDefined(wanted) || wanted > CardPlan.Pro) return Fail("Plan no válido.");
+            if (!Enum.IsDefined(wanted) || wanted > InvitationPlans.Premium) return Fail("Plan no válido.");
+            if (InvitationPlans.IsPremiumCover(SectionRules.Parse(inv.SectionsJson)?.Cover?.Type) && !InvitationPlans.AllowsPremium(wanted))
+                return Fail("Tu invitación usa un diseño premium: viene en el plan Premium.");
             if (inv.CanvasJson is not null && !InvitationPlans.AllowsCanvas(wanted))
                 return Fail("El diseño libre en el lienzo viene en el plan Pro.");
             var guests = await db.Guests.CountAsync(g => g.InvitationId == inv.Id, ct);
