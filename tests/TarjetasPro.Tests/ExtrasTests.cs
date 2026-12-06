@@ -136,4 +136,18 @@ public class ExtrasTests
         Assert.Equal(["welcome", "bank"], ExtraAccess.Filter(s, new HashSet<string>())!.Sections!.Select(x => x.Type));
         Assert.Equal(3, ExtraAccess.Filter(s, new HashSet<string> { InvitationExtras.Gifts })!.Sections!.Count);
     }
+
+    [Fact]
+    public async Task Los_precios_de_los_extras_se_ven_sin_sesion_y_el_apagado_no_esta_a_la_venta()
+    {
+        using var b = new Boda();
+        var ctl = new PaymentsController(b.F.Service(), b.F.Db, Microsoft.Extensions.Options.Options.Create(new PaymentOptions { Currency = "mxn" }),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<PaymentsController>.Instance);
+        var ok = Assert.IsType<OkObjectResult>(await ctl.ExtrasPrices(default));
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(ok.Value));
+        var ex = doc.RootElement.GetProperty("extras").EnumerateArray().ToDictionary(e => e.GetProperty("key").GetString()!);
+        Assert.Equal(14900, ex[InvitationExtras.Gifts].GetProperty("priceCents").GetInt32());
+        Assert.True(ex[InvitationExtras.Gifts].GetProperty("onSale").GetBoolean());
+        Assert.False(ex[InvitationExtras.Album].GetProperty("onSale").GetBoolean());
+    }
 }

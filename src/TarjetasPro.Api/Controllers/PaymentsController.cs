@@ -43,6 +43,24 @@ public class PaymentsController(PaymentService service, AppDbContext db, IOption
         }
     }
 
+    /// <summary>
+    /// Precios de los extras de invitación (mesa de regalos, álbum) para mostrarlos en la landing, sin sesión.
+    /// Solo se publica el nombre, el precio y si está a la venta; el cobro real se calcula siempre en el servidor.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("extras")]
+    public async Task<IActionResult> ExtrasPrices(CancellationToken ct)
+    {
+        var rows = await db.PlanSettings.AsNoTracking()
+            .Where(p => p.Product == InvitationExtras.Product && p.Code != null && InvitationExtras.Keys.Contains(p.Code))
+            .OrderBy(p => p.SortOrder).ToListAsync(ct);
+        return Ok(new
+        {
+            currency = options.Value.Currency,
+            extras = rows.Select(p => new { key = p.Code, name = p.Name, tagline = p.Tagline, priceCents = p.PriceCents, onSale = p.IsActive && p.PriceCents > 0 }),
+        });
+    }
+
     /// <summary>Compra un extra de una invitación (mesa de regalos, álbum): pago único que no cambia el plan.</summary>
     [HttpPost("extra/checkout")]
     [Authorize(Policy = Permissions.CardsEditOwn)]
