@@ -135,6 +135,26 @@ public class NotificationService(AppDbContext db, IEmailSender email, IConfigura
         if (expired.Count > 0) await db.SaveChangesAsync(ct);
 
         await InvitationExpiryNoticesAsync(now, ct);
+        await WrappedNoticesAsync(now, ct);
+    }
+
+    /// <summary>El día después del evento (a partir de 20 h después de su fecha y hasta 3 días), a quien tiene el Álbum digital:
+    /// «ya puedes armar tu Wrapped». Es el momento de más emoción y de compartir. Sale una sola vez por invitación.</summary>
+    public async Task WrappedNoticesAsync(DateTime now, CancellationToken ct = default)
+    {
+        var from = now.AddDays(-3);
+        var to = now.AddHours(-20);
+        var due = await db.Invitations
+            .Where(i => i.WrappedNoticeAt == null && i.EventDate != null && i.EventDate >= from && i.EventDate <= to
+                && db.InvitationExtras.Any(x => x.InvitationId == i.Id && x.Key == InvitationExtras.Album))
+            .Take(200).ToListAsync(ct);
+        foreach (var i in due)
+        {
+            var photos = await db.AlbumPhotos.CountAsync(p => p.InvitationId == i.Id && p.Status != AlbumPhotoStatus.Hidden, ct);
+            await SendAsync(i.UserId, n => EmailCatalog.WrappedReady(n, i.Title, photos, $"{PublicUrl}/invitaciones/{i.Id}/album"), "Ya puedes armar tu Wrapped · KARSHA");
+            i.WrappedNoticeAt = now;
+        }
+        if (due.Count > 0) await db.SaveChangesAsync(ct);
     }
 
     /// <summary>Lo mismo para las invitaciones: aviso 7 y 1 día antes de que venza el plan y otro cuando se cierra, para que el anfitrión renueve antes de que sus invitados encuentren el enlace cerrado.</summary>

@@ -112,6 +112,16 @@ public static class EmailCatalog
         icon: "&#9888;");
 
     // 2 · Tarjeta
+    /// <summary>El día después del evento: las fotos ya están en el álbum y es el mejor momento para armar el Wrapped y compartirlo.</summary>
+    public static string WrappedReady(string fullName, string eventTitle, int photos, string link) => EmailTemplate.Render(
+        "Tus invitados ya subieron sus fotos. Arma tu Wrapped y compártelo.",
+        "¡Ya puedes armar tu Wrapped!",
+        P($"Hola <b>{E(fullName)}</b>, ¿qué tal estuvo <b>{E(eventTitle)}</b>?")
+        + P(photos > 0 ? $"Tus invitados subieron <b>{photos} {(photos == 1 ? "foto" : "fotos")}</b> a tu álbum. Elige tus favoritas, ponle tu canción y arma tu Wrapped para compartir en Instagram y Facebook." : "Ya puedes armar tu Wrapped: elige tus fotos, ponle tu canción y compártelo en Instagram y Facebook.", "0"),
+        "Armar mi Wrapped", link,
+        P("Hoy es el mejor día para compartirlo: todos andan buscando las fotos de la fiesta.", "0"),
+        icon: "&#127881;");
+
     public static string CardPublished(string fullName, string cardTitle, string publicUrl, string product = Products.Cards)
     {
         var k = ProductKind.Of(product);
@@ -193,6 +203,7 @@ public static class EmailCatalog
             S("vencida", "Tarjeta", "Tarjeta vencida", "Tu tarjeta venció · KARSHA", "Cuando termina el periodo pagado.", Expired("María Pérez", card, link)),
             S("publicada-inv", "Invitación", "Invitación publicada", "Tu invitación ya está publicada · KARSHA", "La primera vez que se paga y publica una invitación.", CardPublished("María Pérez", "Boda de Ana y Luis", link, Products.Invitations)),
             S("por-vencer-inv", "Invitación", "Invitación por vencer", "Tu invitación vence pronto · KARSHA", "7 días antes de que venza el plan de una invitación, y de nuevo 1 día antes.", ExpiringSoon("María Pérez", "Boda de Ana y Luis", now.AddDays(7), 7, link, Products.Invitations)),
+            S("wrapped-listo", "Invitación", "Ya puedes armar tu Wrapped", "Ya puedes armar tu Wrapped · KARSHA", "El día después del evento, si la invitación tiene el Álbum digital.", WrappedReady("María Pérez", "Boda de Ana y Luis", 128, link)),
             S("vencida-inv", "Invitación", "Invitación vencida", "Tu invitación venció · KARSHA", "Cuando termina el plan de una invitación y su enlace se cierra.", Expired("María Pérez", "Boda de Ana y Luis", link, Products.Invitations)),
             S("suspendida", "Tarjeta", "Cuenta o tarjeta suspendida", "Suspendimos tu tarjeta · KARSHA", "Cuando el Admin suspende una tarjeta o desactiva una cuenta.", Suspended("María Pérez", "tu tarjeta " + card, link)),
             S("venta-asistida", "Venta asistida", "Tarjeta creada por tu asesor", "Tu tarjeta ya está lista · KARSHA", "En una venta asistida, si el cliente tiene correo propio.", AssistedSale("María Pérez", card, link, publicUrl + "/login", true, "KR-2026-000021")),

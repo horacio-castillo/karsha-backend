@@ -37,6 +37,8 @@ public class Invitation
     public int ExpiryNoticeDays { get; set; }
     /// <summary>Vencimiento del que ya se avisó que «venció».</summary>
     public DateTime? ExpiredNoticeFor { get; set; }
+    /// <summary>Cuándo se avisó «ya puedes armar tu Wrapped» (el día después del evento, solo con el Álbum digital). Se manda una vez.</summary>
+    public DateTime? WrappedNoticeAt { get; set; }
     public bool IsDeleted { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

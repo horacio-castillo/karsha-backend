@@ -13,7 +13,7 @@ using TarjetasPro.Infrastructure.Payments;
 namespace TarjetasPro.Api.Controllers;
 
 public record WrappedPick(string? Key, string[]? Photos, string? Bg);
-public record WrappedCreateRequest(string? Who);
+public record WrappedCreateRequest(string? Who, string? Kind = null);
 public record WrappedUpdateRequest(string? Who, string? Title, string? Partner, string? SongUrl, WrappedPick[]? Scenes, bool Published);
 
 /// <summary>Wrapped del evento (va con el extra Álbum digital): los anfitriones eligen momentos, fotos del álbum, fondo y canción,
@@ -52,7 +52,7 @@ public class WrappedController(AppDbContext db, IConfiguration config) : Control
         return Ok(new { Enabled = await AlbumOn(inv), Items = list.Select(w => new { w.Id, w.Who, w.Title, w.Published, w.UpdatedAt, Link = $"{PublicUrl}/w/{w.Token}" }) });
     }
 
-    /// <summary>Crea uno nuevo con los momentos sugeridos (sin fotos todavía).</summary>
+    /// <summary>Crea uno nuevo con los momentos sugeridos para su tipo de evento (boda, xv, cumple, bautizo), sin fotos todavía.</summary>
     [HttpPost("mine/{invId:guid}")]
     [Authorize(Policy = Permissions.CardsEditOwn)]
     public async Task<IActionResult> Create(Guid invId, WrappedCreateRequest r)
@@ -65,7 +65,7 @@ public class WrappedController(AppDbContext db, IConfiguration config) : Control
         var w = new Wrapped
         {
             InvitationId = invId, Who = who, Token = NewToken(), Title = inv.Title.Length > 80 ? inv.Title[..80] : inv.Title,
-            ScenesJson = JsonSerializer.Serialize(WrappedCatalog.Moments.Select(k => new WrappedPick(k, [], null)), Json),
+            ScenesJson = JsonSerializer.Serialize(WrappedCatalog.Kits.GetValueOrDefault(r.Kind ?? "", WrappedCatalog.Kits["boda"]).Select(k => new WrappedPick(k, [], null)), Json),
         };
         db.Wrappeds.Add(w);
         await db.SaveChangesAsync();

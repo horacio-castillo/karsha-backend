@@ -30,7 +30,21 @@ public class Wrapped
 /// <summary>Catálogo del lado del servidor: solo valida claves. Los textos y efectos viven en el front (story-catalog.ts).</summary>
 public static class WrappedCatalog
 {
-    public static readonly string[] Moments = ["inicio", "tres-fotos", "uniste", "alma", "ramo", "volando", "vibora", "mariachi", "fotografos", "gracias"];
+    public static readonly string[] Moments =
+    [
+        "inicio", "tres-fotos", "uniste", "alma", "ramo", "volando", "vibora", "mariachi",
+        "vals", "chambelanes", "sorpresa", "muneca", "deseo", "mananitas", "amigos", "padrinos", "familia", "bendicion",
+        "fotografos", "gracias",
+    ];
+
+    /// <summary>Momentos sugeridos por tipo de evento (mismo orden que STORY_KITS en el front).</summary>
+    public static readonly Dictionary<string, string[]> Kits = new()
+    {
+        ["boda"] = ["inicio", "tres-fotos", "uniste", "alma", "ramo", "volando", "vibora", "mariachi", "fotografos", "gracias"],
+        ["xv"] = ["inicio", "tres-fotos", "vals", "chambelanes", "sorpresa", "muneca", "alma", "fotografos", "gracias"],
+        ["cumple"] = ["inicio", "tres-fotos", "mananitas", "deseo", "amigos", "alma", "fotografos", "gracias"],
+        ["bautizo"] = ["inicio", "tres-fotos", "padrinos", "bendicion", "familia", "fotografos", "gracias"],
+    };
     public static readonly string[] Backgrounds = ["noche", "guinda", "vino", "dorado", "rosa", "azul"];
     public static readonly string[] Who = ["ella", "el", "ambos"];
 }
