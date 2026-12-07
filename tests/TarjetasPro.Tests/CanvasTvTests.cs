@@ -44,7 +44,10 @@ public class CanvasTvTests
     {
         var html = CanvasRules.Render(new CanvasDoc(720, "#000000", null, [Text(640, 320)], Width: 1280), "https://api.test", false);
         Assert.Contains("aspect-ratio:1280/720", html);
-        Assert.Contains("calc(48 * 100cqw / 1280)", html);
+        Assert.Contains("font-size:calc(48 * var(--u))", html);
+        Assert.Contains("@supports(width:1cqw){.cv{--u:calc(100cqw / 1280)}}", html);
+        // Chromecast y teles con Chrome viejo (sin cqw): la medida sale del alto/ancho de la pantalla.
+        Assert.Contains(".cv{--u:calc(min(100vw,calc(100vh * 1280 / 720)) / 1280)}", html);
         Assert.Contains("left:50%", html);
         Assert.DoesNotContain("max-width:440px", html);
     }
@@ -63,6 +66,8 @@ public class CanvasTvTests
         var html = CanvasRules.Render(new CanvasDoc(780, "#ffffff", null, [Text(39, 312)]), "https://api.test", false);
         Assert.Contains("aspect-ratio:390/780", html);
         Assert.Contains("max-width:440px", html);
-        Assert.Contains("calc(48 * 100cqw / 390)", html);
+        Assert.Contains("font-size:calc(48 * var(--u))", html);
+        Assert.Contains("@supports(width:1cqw){.cv{--u:calc(100cqw / 390)}}", html);
+        Assert.Contains(".cv{--u:calc(min(100vw,440px) / 390)}", html);
     }
 }

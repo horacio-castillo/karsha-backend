@@ -225,6 +225,12 @@ public static partial class CanvasRules
         else if (tv) css.Append($"body{{min-height:100vh;align-items:center;background:#000;overflow:hidden}}.cv{{position:relative;width:min(100vw,calc(100vh * {N(Width)} / {N(h)}));overflow:hidden;container-type:inline-size;");
         else css.Append(".cv{position:relative;width:100%;max-width:440px;overflow:hidden;container-type:inline-size;");
         css.Append($"aspect-ratio:{N(Width)}/{N(h)}}}");
+        // --u = 1 px del diseño. Con cqw es exacto; los Chromecast y teles con Chrome viejo (antes de 105) no conocen cqw
+        // y ponían todos los textos del mismo tamaño, así que primero va un cálculo con vw/vh que da el mismo ancho del lienzo.
+        var wide = stacked ? "min(100vw,1100px)" : tv ? $"min(100vw,calc(100vh * {N(Width)} / {N(h)}))" : "min(100vw,440px)";
+        css.Append($".cv{{--u:calc({wide} / {N(Width)})}}");
+        if (!tv && !stacked) css.Append($"@media(min-width:900px){{.cv{{--u:calc(460px / {N(Width)})}}}}");
+        css.Append($"@supports(width:1cqw){{.cv{{--u:calc(100cqw / {N(Width)})}}}}");
         // La imagen de fondo va encima del color: en CSS el color solo puede ser la última capa
         // (con «#fff,url(...)» el navegador descartaba todo el fondo).
         for (var i = 0; i < list.Count; i++)
@@ -271,28 +277,28 @@ public static partial class CanvasRules
                 if (e.Opacity < 1) st.Append($"opacity:{N(e.Opacity)};");
                 if (e.Type == "image" && e.Mask is { } mk)
                 {
-                    if (mk == "polaroid") st.Append($"border:calc(8 * 100cqw / {N(Width)}) solid #fff;border-bottom-width:calc(34 * 100cqw / {N(Width)});box-shadow:0 6px 18px rgba(0,0,0,.25);");
+                    if (mk == "polaroid") st.Append($"border:calc(8 * var(--u)) solid #fff;border-bottom-width:calc(34 * var(--u));box-shadow:0 6px 18px rgba(0,0,0,.25);");
                     else st.Append($"clip-path:{Masks[mk]};");
                 }
                 else if (e.Shape == "circle" && e.Type is "shape" or "image") st.Append("border-radius:50%;");
-                else if (e.Radius > 0) st.Append($"border-radius:calc({N(e.Radius)} * 100cqw / {N(Width)});");
-                var font = $"font-size:calc({N(e.Size)} * 100cqw / {N(Width)});font-weight:{e.Weight};text-align:{e.Align};" +
+                else if (e.Radius > 0) st.Append($"border-radius:calc({N(e.Radius)} * var(--u));");
+                var font = $"font-size:calc({N(e.Size)} * var(--u));font-weight:{e.Weight};text-align:{e.Align};" +
                            (e.Italic ? "font-style:italic;" : "") + (e.Font is null ? "" : $"font-family:'{e.Font}',system-ui,sans-serif;") +
                            (e.Color is null ? "" : $"color:{e.Color};");
-                if (e.Bw > 0 && e.Bc is { } bcol) st.Append($"border:calc({N(e.Bw)} * 100cqw / {N(Width)}) solid {bcol};");
-                if (e.Blur > 0) st.Append($"backdrop-filter:blur(calc({N(e.Blur)} * 100cqw / {N(Width)}));-webkit-backdrop-filter:blur(calc({N(e.Blur)} * 100cqw / {N(Width)}));");
+                if (e.Bw > 0 && e.Bc is { } bcol) st.Append($"border:calc({N(e.Bw)} * var(--u)) solid {bcol};");
+                if (e.Blur > 0) st.Append($"backdrop-filter:blur(calc({N(e.Blur)} * var(--u)));-webkit-backdrop-filter:blur(calc({N(e.Blur)} * var(--u)));");
                 if (e.Spacing != 0) font += $"letter-spacing:{N(e.Spacing)}em;";
                 if (e.Line > 0) font += $"line-height:{N(e.Line)};";
                 if (e.Anim is { } an)
                     st.Append($"animation:k-{an} .7s {N(Math.Min(ai++ * 0.12, 1.2))}s cubic-bezier(.23,1,.32,1) both;");
-                if (e.Type == "text" && e.Fx == "outline") font += $"color:transparent;-webkit-text-stroke:calc(1.6 * 100cqw / {N(Width)}) {e.Color ?? "#111111"};";
-                else if (e.Type == "text" && e.Fx == "hard") st.Append($"text-shadow:calc(3 * 100cqw / {N(Width)}) calc(3 * 100cqw / {N(Width)}) 0 rgba(0,0,0,.35);");
+                if (e.Type == "text" && e.Fx == "outline") font += $"color:transparent;-webkit-text-stroke:calc(1.6 * var(--u)) {e.Color ?? "#111111"};";
+                else if (e.Type == "text" && e.Fx == "hard") st.Append($"text-shadow:calc(3 * var(--u)) calc(3 * var(--u)) 0 rgba(0,0,0,.35);");
                 var sticker = e.Type == "image" && e.Sticker is { } sc && sc != "transparent" && e.StickerW > 0 && e.Mask is null;
                 if (sticker)
                 {
-                    var n = $"calc({N(e.StickerW)} * 100cqw / {N(Width)})";
+                    var n = $"calc({N(e.StickerW)} * var(--u))";
                     var f = string.Join(' ', new[] { "1 0", "-1 0", "0 1", "0 -1", ".7 .7", "-.7 .7", ".7 -.7", "-.7 -.7" }.Select(d => { var p = d.Split(' '); return $"drop-shadow(calc({p[0]} * {n}) calc({p[1]} * {n}) 0 {e.Sticker})"; }));
-                    if (e.Shadow is not null) f += $" drop-shadow(0 calc(5 * 100cqw / {N(Width)}) calc(8 * 100cqw / {N(Width)}) rgba(0,0,0,.35))";
+                    if (e.Shadow is not null) f += $" drop-shadow(0 calc(5 * var(--u)) calc(8 * var(--u)) rgba(0,0,0,.35))";
                     st.Append($"filter:{f};");
                 }
                 if (e.Shadow is { } sh && !sticker)
