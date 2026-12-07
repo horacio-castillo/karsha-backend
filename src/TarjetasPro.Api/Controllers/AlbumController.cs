@@ -16,6 +16,7 @@ using TarjetasPro.Infrastructure.Storage;
 namespace TarjetasPro.Api.Controllers;
 
 public record AlbumStatusRequest(AlbumPhotoStatus Status);
+public record AlbumFavoriteRequest(bool Favorite);
 public record TopUploader(string Name, int Count, string Photo);
 
 /// <summary>Álbum digital (extra de la invitación): los invitados suben fotos desde un QR, sin cuenta;
@@ -100,7 +101,7 @@ public class AlbumController(AppDbContext db, IConfiguration config, IWebHostEnv
         var inv = await Own(id);
         if (inv is null) return NotFound();
         var photos = await db.AlbumPhotos.AsNoTracking().Where(p => p.InvitationId == id).OrderByDescending(p => p.CreatedAt)
-            .Select(p => new { p.Id, p.Url, p.GuestName, Status = p.Status.ToString(), p.CreatedAt }).ToListAsync();
+            .Select(p => new { p.Id, p.Url, p.GuestName, Status = p.Status.ToString(), Favorite = p.IsFavorite, p.CreatedAt }).ToListAsync();
         return Ok(new
         {
             Enabled = (await ExtraAccess.OfAsync(db, inv)).Contains(InvitationExtras.Album),
@@ -119,8 +120,22 @@ public class AlbumController(AppDbContext db, IConfiguration config, IWebHostEnv
     {
         if (await Own(id) is null) return NotFound();
         if (!Enum.IsDefined(r.Status)) return Bad("Estado no válido.");
+        // Esconder una foto también le quita el ❤️.
         var n = await db.AlbumPhotos.Where(p => p.Id == photoId && p.InvitationId == id)
-            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, r.Status));
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, r.Status).SetProperty(p => p.IsFavorite, p => r.Status != AlbumPhotoStatus.Hidden && p.IsFavorite));
+        return n == 0 ? NotFound() : NoContent();
+    }
+
+    /// <summary>❤️ favorita: el Wrapped se arma primero con estas. Marcarla también la aprueba.</summary>
+    [HttpPost("mine/{id:guid}/photos/{photoId:guid}/favorite")]
+    [Authorize(Policy = Permissions.CardsEditOwn)]
+    public async Task<IActionResult> SetFavorite(Guid id, Guid photoId, AlbumFavoriteRequest r)
+    {
+        if (await Own(id) is null) return NotFound();
+        var q = db.AlbumPhotos.Where(p => p.Id == photoId && p.InvitationId == id);
+        var n = r.Favorite
+            ? await q.ExecuteUpdateAsync(s => s.SetProperty(p => p.IsFavorite, true).SetProperty(p => p.Status, AlbumPhotoStatus.Approved))
+            : await q.ExecuteUpdateAsync(s => s.SetProperty(p => p.IsFavorite, false));
         return n == 0 ? NotFound() : NoContent();
     }
 

@@ -12,22 +12,25 @@ using TarjetasPro.Infrastructure.Payments;
 
 namespace TarjetasPro.Api.Controllers;
 
-public record WrappedPick(string? Key, string[]? Photos, string? Bg);
-public record WrappedCreateRequest(string? Who, string? Kind = null);
-public record WrappedUpdateRequest(string? Who, string? Title, string? Partner, string? SongUrl, WrappedPick[]? Scenes, bool Published);
+public record WrappedPick(string? Key, string[]? Photos, string? Bg, string? Text = null);
+public record WrappedCreateRequest(string? Kind = null);
+public record WrappedUpdateRequest(string? Title, string? SongUrl, WrappedPick[]? Scenes, bool Published);
 
-/// <summary>Wrapped del evento (va con el extra Álbum digital): los anfitriones eligen momentos, fotos del álbum, fondo y canción,
-/// y lo publican en /w/{token} para compartir. La historia se guarda como datos y la anima el front.</summary>
+/// <summary>Wrapped del evento (va con el extra Álbum digital): uno por evento, armado desde las fotos del álbum.
+/// Tiene una base fija (portada, «Y lo fue», protagonista, podio y «Gracias.») y en medio escenas libres de foto + frase.
+/// Se publica en /w/{token}. La historia se guarda como datos y la anima el front.</summary>
 [ApiController]
 [Route("api/wrapped")]
 public class WrappedController(AppDbContext db, IConfiguration config) : ControllerBase
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    /// <summary>Cuántas fotos del álbum caen en la lluvia de recuerdos del cierre (el front usa el mismo tope).</summary>
+    private const int BurstMax = 24;
     private string PublicUrl => (config["App:PublicUrl"] ?? $"{Request.Scheme}://{Request.Host}").TrimEnd('/');
 
     // ---------- Público ----------
 
-    /// <summary>Lo que ve quien abre el enlace: momentos, fotos, canción y el podio de quienes más fotos subieron.</summary>
+    /// <summary>Lo que ve quien abre el enlace: escenas, fotos, canción, el podio y las fotos para la lluvia del cierre.</summary>
     [HttpGet("{token}")]
     [EnableRateLimiting("public")]
     public async Task<IActionResult> Public(string token)
@@ -36,7 +39,10 @@ public class WrappedController(AppDbContext db, IConfiguration config) : Control
         if (w is null) return NotFound();
         var inv = await db.Invitations.AsNoTracking().FirstOrDefaultAsync(i => i.Id == w.InvitationId);
         if (inv is null || !(await ExtraAccess.OfAsync(db, inv)).Contains(InvitationExtras.Album)) return NotFound();
-        return Ok(new { w.Who, w.Title, w.Partner, w.SongUrl, Scenes = Picks(w.ScenesJson), Podium = await PodiumAsync(inv.Id), Event = inv.Title });
+        // Lluvia de recuerdos: solo aprobadas (es público), las favoritas primero.
+        var album = await db.AlbumPhotos.AsNoTracking().Where(p => p.InvitationId == inv.Id && p.Status == AlbumPhotoStatus.Approved)
+            .OrderByDescending(p => p.IsFavorite).ThenBy(p => p.CreatedAt).Select(p => p.Url).Take(BurstMax).ToListAsync();
+        return Ok(new { w.Title, w.SongUrl, Scenes = Picks(w.ScenesJson), Podium = await PodiumAsync(inv.Id), Event = inv.Title, Album = album });
     }
 
     // ---------- Anfitriones ----------
@@ -48,11 +54,11 @@ public class WrappedController(AppDbContext db, IConfiguration config) : Control
         var inv = await Own(invId);
         if (inv is null) return NotFound();
         var list = await db.Wrappeds.AsNoTracking().Where(w => w.InvitationId == invId).OrderBy(w => w.CreatedAt)
-            .Select(w => new { w.Id, w.Token, w.Who, w.Title, Published = w.IsPublished, w.UpdatedAt }).ToListAsync();
-        return Ok(new { Enabled = await AlbumOn(inv), Items = list.Select(w => new { w.Id, w.Who, w.Title, w.Published, w.UpdatedAt, Link = $"{PublicUrl}/w/{w.Token}" }) });
+            .Select(w => new { w.Id, w.Token, w.Title, Published = w.IsPublished, w.UpdatedAt }).ToListAsync();
+        return Ok(new { Enabled = await AlbumOn(inv), Items = list.Select(w => new { w.Id, w.Title, w.Published, w.UpdatedAt, Link = $"{PublicUrl}/w/{w.Token}" }) });
     }
 
-    /// <summary>Crea uno nuevo con los momentos sugeridos para su tipo de evento (boda, xv, cumple, bautizo), sin fotos todavía.</summary>
+    /// <summary>Arma el Wrapped del evento con sus fotos (favoritas primero) sobre la base fija. Uno por evento: si ya existe, lo regresa.</summary>
     [HttpPost("mine/{invId:guid}")]
     [Authorize(Policy = Permissions.CardsEditOwn)]
     public async Task<IActionResult> Create(Guid invId, WrappedCreateRequest r)
@@ -60,16 +66,40 @@ public class WrappedController(AppDbContext db, IConfiguration config) : Control
         var inv = await Own(invId);
         if (inv is null) return NotFound();
         if (!await AlbumOn(inv)) return Bad("El Wrapped viene con el Álbum digital.");
-        if (await db.Wrappeds.CountAsync(w => w.InvitationId == invId) >= 3) return Bad("Ya tienes 3 Wrappeds en este evento.");
-        var who = WrappedCatalog.Who.Contains(r.Who) ? r.Who! : "ambos";
+        var existing = await db.Wrappeds.AsNoTracking().FirstOrDefaultAsync(w => w.InvitationId == invId);
+        if (existing is not null) return Ok(Full(existing, await PodiumAsync(invId)));
+
+        var pool = await db.AlbumPhotos.AsNoTracking().Where(p => p.InvitationId == invId && p.Status == AlbumPhotoStatus.Approved)
+            .OrderByDescending(p => p.IsFavorite).ThenBy(p => p.CreatedAt).Select(p => p.Url).ToListAsync();
+        if (pool.Count == 0) return Bad("Aprueba algunas fotos de tu álbum y armamos tu Wrapped con ellas.");
+
         var w = new Wrapped
         {
-            InvitationId = invId, Who = who, Token = NewToken(), Title = inv.Title.Length > 80 ? inv.Title[..80] : inv.Title,
-            ScenesJson = JsonSerializer.Serialize(WrappedCatalog.Kits.GetValueOrDefault(r.Kind ?? "", WrappedCatalog.Kits["boda"]).Select(k => new WrappedPick(k, [], null)), Json),
+            InvitationId = invId, Who = "ambos", Token = NewToken(), Title = Cut(inv.Title, 80),
+            ScenesJson = JsonSerializer.Serialize(Starter(r.Kind, pool), Json),
         };
         db.Wrappeds.Add(w);
         await db.SaveChangesAsync();
-        return Ok(Full(w));
+        return Ok(Full(w, await PodiumAsync(invId)));
+    }
+
+    /// <summary>El Wrapped inicial: la base llena con fotos (se repiten si hay pocas, para que nunca se vea cojo)
+    /// y hasta 3 escenas libres con fotos que no se usaron y frases que le quedan a cualquier foto.</summary>
+    public static List<WrappedPick> Starter(string? kind, IReadOnlyList<string> pool)
+    {
+        string P(int i) => pool[i % pool.Count];
+        var protagonist = WrappedCatalog.Protagonist.GetValueOrDefault(kind ?? "", WrappedCatalog.Protagonist["boda"]);
+        var list = new List<WrappedPick>
+        {
+            new("inicio", [P(0)], null),
+            new("tres-fotos", Enumerable.Range(1, 3).Select(P).Distinct().ToArray(), null),
+            new(protagonist, [P(4)], null),
+        };
+        for (var k = 0; k < WrappedCatalog.StarterPhrases.Length && 5 + k < pool.Count; k++)
+            list.Add(new(WrappedCatalog.Custom, [pool[5 + k]], null, WrappedCatalog.StarterPhrases[k]));
+        list.Add(new("fotografos", [], null));
+        list.Add(new("gracias", [pool.Count > 8 ? pool[8] : pool[^1]], null));
+        return list;
     }
 
     [HttpGet("mine/{invId:guid}/{id:guid}")]
@@ -95,8 +125,10 @@ public class WrappedController(AppDbContext db, IConfiguration config) : Control
         if (song.Length > 0 && (song.Length > 300 || !song.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
             return Bad("Pega el enlace de la canción de YouTube, Spotify o Apple Music.");
         var scenes = r.Scenes ?? [];
-        if (scenes.Length == 0) return Bad("Elige al menos un momento.");
-        if (scenes.Length > Wrapped.MaxScenes) return Bad($"El Wrapped admite hasta {Wrapped.MaxScenes} momentos.");
+        if (scenes.Length > Wrapped.MaxScenes) return Bad($"El Wrapped admite hasta {Wrapped.MaxScenes} escenas.");
+        if (scenes.Any(s => !WrappedCatalog.IsKnown(s.Key))) return Bad("Hay una escena que no existe.");
+        // La base no se quita ni se mueve: una mala decisión dejaría el Wrapped cojo frente a todos.
+        if (WrappedCatalog.CheckOrder(scenes.Select(s => s.Key).ToList()) is { } orderError) return Bad(orderError);
 
         // Solo fotos del álbum de este evento (y no escondidas): nada de enlaces de fuera.
         var allowed = (await db.AlbumPhotos.AsNoTracking().Where(p => p.InvitationId == invId && p.Status != AlbumPhotoStatus.Hidden)
@@ -104,17 +136,21 @@ public class WrappedController(AppDbContext db, IConfiguration config) : Control
         var clean = new List<WrappedPick>();
         foreach (var s in scenes)
         {
-            if (!WrappedCatalog.Moments.Contains(s.Key)) return Bad("Hay un momento que no existe.");
             if (s.Bg is not null && !WrappedCatalog.Backgrounds.Contains(s.Bg)) return Bad("Hay un fondo que no existe.");
             var photos = (s.Photos ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).ToArray();
-            if (photos.Length > Wrapped.MaxPhotosPerScene) return Bad($"Cada momento lleva hasta {Wrapped.MaxPhotosPerScene} fotos.");
+            if (photos.Length > Wrapped.MaxPhotosPerScene) return Bad($"Cada escena lleva hasta {Wrapped.MaxPhotosPerScene} fotos.");
             if (photos.Any(p => !allowed.Contains(p))) return Bad("Usa fotos de tu álbum (aprobadas o por revisar).");
-            clean.Add(new WrappedPick(s.Key, photos, s.Bg));
+            // Solo las escenas libres llevan frase (el front la muestra como texto, nunca como HTML).
+            string? text = null;
+            if (s.Key == WrappedCatalog.Custom)
+            {
+                text = (s.Text ?? "").Replace("\r", "").Trim();
+                if (text.Length > WrappedCatalog.CustomTextMax) return Bad($"La frase de una escena admite hasta {WrappedCatalog.CustomTextMax} caracteres.");
+            }
+            clean.Add(new WrappedPick(s.Key, photos, s.Bg, text));
         }
 
-        w.Who = WrappedCatalog.Who.Contains(r.Who) ? r.Who! : w.Who;
         w.Title = Cut(r.Title, 80);
-        w.Partner = Cut(r.Partner, 60);
         w.SongUrl = song;
         w.ScenesJson = JsonSerializer.Serialize(clean, Json);
         w.IsPublished = r.Published;
@@ -136,7 +172,7 @@ public class WrappedController(AppDbContext db, IConfiguration config) : Control
 
     private object Full(Wrapped w, List<TopUploader>? podium = null) => new
     {
-        w.Id, w.Who, w.Title, w.Partner, w.SongUrl, Published = w.IsPublished, w.UpdatedAt,
+        w.Id, w.Title, w.SongUrl, Published = w.IsPublished, w.UpdatedAt,
         Link = $"{PublicUrl}/w/{w.Token}", Scenes = Picks(w.ScenesJson), Podium = podium ?? [],
     };
 

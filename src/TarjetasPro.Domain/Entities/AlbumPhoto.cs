@@ -18,5 +18,7 @@ public class AlbumPhoto
     /// <summary>Si entró con su enlace personal, el invitado.</summary>
     public Guid? GuestId { get; set; }
     public AlbumPhotoStatus Status { get; set; } = AlbumPhotoStatus.Pending;
+    /// <summary>❤️ de los anfitriones: el Wrapped se arma primero con estas.</summary>
+    public bool IsFavorite { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

@@ -28,6 +28,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<InvitationExtra> InvitationExtras => Set<InvitationExtra>();
     public DbSet<AlbumPhoto> AlbumPhotos => Set<AlbumPhoto>();
     public DbSet<Wrapped> Wrappeds => Set<Wrapped>();
+    public DbSet<Testimonial> Testimonials => Set<Testimonial>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
 
@@ -248,6 +249,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.Source).HasMaxLength(20).IsRequired();
             e.HasIndex(x => new { x.InvitationId, x.Key }).IsUnique();
             e.HasOne<Invitation>().WithMany().HasForeignKey(x => x.InvitationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Testimonial>(e =>
+        {
+            e.Property(t => t.Quote).HasMaxLength(Testimonial.QuoteMax).IsRequired();
+            e.Property(t => t.Name).HasMaxLength(Testimonial.NameMax).IsRequired();
+            e.Property(t => t.Business).HasMaxLength(Testimonial.BusinessMax).IsRequired();
+            e.Property(t => t.City).HasMaxLength(Testimonial.CityMax).IsRequired();
+            e.Property(t => t.PhotoUrl).HasMaxLength(300).IsRequired();
+            e.Property(t => t.Status).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(t => t.UserId).IsUnique();
+            e.HasIndex(t => new { t.Status, t.SortOrder });
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<GiftClaim>(e =>
