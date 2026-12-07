@@ -21,6 +21,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Letra para la imagen al compartir (OgCardImage): el servidor Linux no trae fuentes. -->
+    <None Update="Assets\fonts\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\TarjetasPro.Application\TarjetasPro.Application.csproj" />
     <ProjectReference Include="..\TarjetasPro.Infrastructure\TarjetasPro.Infrastructure.csproj" />
   </ItemGroup>

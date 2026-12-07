@@ -245,8 +245,9 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
         var (card, data) = loaded.Value;
         var meta = BuildPublic(card, data, "");
         var url = $"{PublicUrl}/{card.Slug}";
-        // WhatsApp solo muestra imágenes por https y livianas: las fotos subidas van reducidas (og.jpg); sin foto ni logo, el de KARSHA.
-        var image = meta.ImageUrl is null ? $"{ApiBase}/gfx/karsha-og.png"
+        // WhatsApp solo muestra imágenes por https y livianas: las fotos subidas van reducidas (og.jpg); sin foto ni logo se genera una con nombre, puesto y QR.
+        var generated = meta.ImageUrl is null;
+        var image = generated ? $"{ApiBase}/api/public/{card.Slug}/og.jpg?v={Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes($"g2|{meta.Name}|{meta.Title}")))[..10]}"
             : meta.ImageUrl.StartsWith(ApiBase + "/uploads/", StringComparison.Ordinal)
                 ? $"{ApiBase}/api/public/{card.Slug}/og.jpg?v={Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(meta.ImageUrl)))[..10]}"
                 : meta.ImageUrl;
@@ -265,8 +266,8 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
             <meta property="og:url" content="{E(url)}">
             <meta property="og:image" content="{E(image)}">
             <meta property="og:image:secure_url" content="{E(image)}">
-            <meta property="og:image:alt" content="{E(meta.Name)}">
-            <meta name="twitter:card" content="summary">
+            <meta property="og:image:alt" content="{E(meta.Name)}">{(generated ? $"\n<meta property=\"og:image:width\" content=\"{OgCardImage.W}\"><meta property=\"og:image:height\" content=\"{OgCardImage.H}\">" : "")}
+            <meta name="twitter:card" content="{(generated ? "summary_large_image" : "summary")}">
             <meta name="twitter:image" content="{E(image)}">
             <link rel="canonical" href="{E(url)}">
             <meta http-equiv="refresh" content="0;url={E(url)}">
@@ -282,6 +283,14 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
     {
         var loaded = await Load(slug);
         var src = loaded is null ? null : BuildPublic(loaded.Value.Card, loaded.Value.Data, "").ImageUrl;
+        if (loaded is not null && src is null)
+        {
+            // Sin foto ni logo: imagen con nombre, puesto, enlace y QR de la tarjeta.
+            var meta = BuildPublic(loaded.Value.Card, loaded.Value.Data, "");
+            var role = meta.Title.Length > meta.Name.Length + 3 && meta.Title.StartsWith(meta.Name + " — ", StringComparison.Ordinal) ? meta.Title[(meta.Name.Length + 3)..] : null;
+            Response.Headers.CacheControl = "public, max-age=86400";
+            return File(OgCardImage.Render(meta.Name, role, $"{PublicUrl}/{loaded.Value.Card.Slug}"), "image/jpeg");
+        }
         var name = src is not null && src.StartsWith(ApiBase + "/uploads/", StringComparison.Ordinal) ? Path.GetFileName(src.Split('?')[0]) : null;
         if (name is null) return Redirect($"{ApiBase}/gfx/karsha-og.png");
 
