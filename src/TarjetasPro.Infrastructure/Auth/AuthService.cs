@@ -195,21 +195,23 @@ public class AuthService(
 
     public async Task<AuthResult> LoginAsync(LoginRequest request)
     {
-        const string invalid = "Correo o contraseña incorrectos.";
+        // Misma respuesta si el correo no existe, si la contraseña está mal o si la cuenta está bloqueada por intentos:
+        // así nadie puede averiguar qué correos tienen cuenta. Durante el bloqueo ni se revisa la contraseña (si no, se podría seguir adivinando).
+        const string invalid = "Correo o contraseña incorrectos. Si te equivocaste varias veces, espera 5 minutos y vuelve a probar.";
         var user = await users.FindByEmailAsync(request.Email.Trim());
         if (user is null) return AuthResult.Fail(invalid);
 
-        if (!user.IsActive)
-            return AuthResult.Fail("Tu cuenta está desactivada. Contacta al administrador.");
-
-        if (await users.IsLockedOutAsync(user))
-            return AuthResult.Fail("Cuenta bloqueada temporalmente. Intenta más tarde.");
+        if (await users.IsLockedOutAsync(user)) return AuthResult.Fail(invalid);
 
         if (!await users.CheckPasswordAsync(user, request.Password))
         {
             await users.AccessFailedAsync(user);
             return AuthResult.Fail(invalid);
         }
+
+        // Con la contraseña correcta ya se puede decir el motivo real.
+        if (!user.IsActive)
+            return AuthResult.Fail("Tu cuenta está desactivada. Contacta al administrador.");
 
         // Se avisa solo con la contraseña correcta, para no revelar qué correos existen.
         if (!user.EmailConfirmed) return AuthResult.Fail(Unverified);

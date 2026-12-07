@@ -61,6 +61,31 @@ public sealed class TwoFactorTests : IDisposable
     }
 
     [Fact]
+    public async Task Login_fallido_no_revela_si_el_correo_existe_ni_si_esta_bloqueado()
+    {
+        var noExiste = (await _auth.LoginAsync(new LoginRequest("nadie@test.mx", "Otra1234"))).Errors;
+        var malaClave = (await _auth.LoginAsync(new LoginRequest("ana@test.mx", "Otra1234"))).Errors;
+        Assert.Equal(noExiste, malaClave);
+
+        for (var i = 0; i < 5; i++) await _auth.LoginAsync(new LoginRequest("ana@test.mx", "Otra1234"));
+        Assert.True(await _users.IsLockedOutAsync(_user));
+        // Bloqueada: misma respuesta, aun con la contraseña correcta (no se puede seguir adivinando).
+        var bloqueada = await _auth.LoginAsync(new LoginRequest("ana@test.mx", Password));
+        Assert.Null(bloqueada.Data);
+        Assert.Equal(noExiste, bloqueada.Errors);
+    }
+
+    [Fact]
+    public async Task Cuenta_desactivada_solo_se_avisa_con_la_contrasena_correcta()
+    {
+        _user.IsActive = false;
+        await _users.UpdateAsync(_user);
+        var noExiste = (await _auth.LoginAsync(new LoginRequest("nadie@test.mx", "Otra1234"))).Errors;
+        Assert.Equal(noExiste, (await _auth.LoginAsync(new LoginRequest("ana@test.mx", "Otra1234"))).Errors);
+        Assert.Contains("desactivada", (await _auth.LoginAsync(new LoginRequest("ana@test.mx", Password))).Errors[0]);
+    }
+
+    [Fact]
     public async Task Sin_2FA_entra_directo()
     {
         var r = await _auth.LoginAsync(new LoginRequest("ana@test.mx", Password));
