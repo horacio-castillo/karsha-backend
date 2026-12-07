@@ -100,7 +100,11 @@ public class AuthService(
         const string invalid = "El enlace no es válido o ya venció. Pide uno nuevo desde «Iniciar sesión».";
         var user = await users.FindByIdAsync(request.UserId.ToString());
         if (user is null || string.IsNullOrWhiteSpace(request.Token)) return MessageResult.Fail(invalid);
-        if (user.EmailConfirmed) return MessageResult.Success("Tu correo ya estaba verificado. Ya puedes iniciar sesión.");
+        // Solo con un enlace auténtico se dice que ya estaba verificado; con uno inventado no se revela el estado de la cuenta.
+        if (user.EmailConfirmed)
+            return await users.VerifyUserTokenAsync(user, users.Options.Tokens.EmailConfirmationTokenProvider, UserManager<ApplicationUser>.ConfirmEmailTokenPurpose, request.Token)
+                ? MessageResult.Success("Tu correo ya estaba verificado. Ya puedes iniciar sesión.")
+                : MessageResult.Fail(invalid);
         var result = await users.ConfirmEmailAsync(user, request.Token);
         if (!result.Succeeded) return MessageResult.Fail(invalid);
         try { await email.SendAsync(user.Email!, EmailCatalog.WelcomeSubject, EmailCatalog.Welcome(user.FullName, $"{PublicUrl}/login")); }
