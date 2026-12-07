@@ -50,6 +50,14 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    // Sin cuerpo, la pantalla no sabía qué decir: se manda el mensaje y cuánto esperar.
+    o.OnRejected = async (ctx, ct) =>
+    {
+        var wait = ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var ra) ? (int)Math.Ceiling(ra.TotalSeconds) : 300;
+        ctx.HttpContext.Response.Headers.RetryAfter = wait.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var min = Math.Max(1, (int)Math.Ceiling(wait / 60.0));
+        await ctx.HttpContext.Response.WriteAsJsonAsync(new { errors = new[] { $"Demasiados intentos seguidos. Espera {min} {(min == 1 ? "minuto" : "minutos")} y vuelve a probar." } }, ct);
+    };
     o.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(10) }));

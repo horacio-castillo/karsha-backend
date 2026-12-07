@@ -77,6 +77,7 @@ public class AuthService(
     {
         var wrong = new List<string>();
         if (name.Length is < 2 or > 100) wrong.Add("Escribe tu nombre (de 2 a 100 letras).");
+        else if (name.IndexOfAny(['<', '>']) >= 0) wrong.Add("Tu nombre no puede llevar los signos < o >.");
         if (address.Length > 256 || !EmailShape.IsMatch(address)) wrong.Add(users.ErrorDescriber.InvalidEmail(address).Description);
         var probe = new ApplicationUser { UserName = address, Email = address };
         foreach (var rule in users.PasswordValidators)

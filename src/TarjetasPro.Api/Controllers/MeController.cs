@@ -23,6 +23,7 @@ public class MeController(UserManager<ApplicationUser> users, IAuthService auth,
     {
         var name = (request.FullName ?? "").Trim();
         if (name.Length is < 2 or > 100) return BadRequest(new { errors = new[] { "Escribe tu nombre (de 2 a 100 letras)." } });
+        if (name.IndexOfAny(['<', '>']) >= 0) return BadRequest(new { errors = new[] { "Tu nombre no puede llevar los signos < o >." } });
         var user = await Current();
         if (user is null) return Unauthorized();
         user.FullName = name;
