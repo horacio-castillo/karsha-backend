@@ -70,8 +70,18 @@ if (!builder.Environment.IsDevelopment() &&
     string.Equals(builder.Configuration["Payments:Provider"], "Simulated", StringComparison.OrdinalIgnoreCase))
     throw new InvalidOperationException("El proveedor de pagos 'Simulated' solo se permite en Development.");
 
+builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
+
 var app = builder.Build();
 app.UseMiddleware<TarjetasPro.Api.Security.ErrorCaptureMiddleware>();
+app.UseMiddleware<TarjetasPro.Api.Security.SecurityHeadersMiddleware>();
+if (!app.Environment.IsDevelopment()) app.UseHsts();
+
+// Para el health check de Azure y monitores de disponibilidad: sin sesión y sin tocar datos sensibles.
+app.MapGet("/health", async (TarjetasPro.Infrastructure.AppDbContext db, CancellationToken ct) =>
+    await db.Database.CanConnectAsync(ct)
+        ? Results.Ok(new { status = "ok" })
+        : Results.Json(new { status = "db" }, statusCode: StatusCodes.Status503ServiceUnavailable));
 
 await DbSeeder.SeedAsync(app.Services);
 

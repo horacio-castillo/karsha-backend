@@ -10,6 +10,13 @@ public class ErrorCaptureMiddleware(RequestDelegate next, SystemLogger log)
     {
         try { await next(ctx); }
         catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested) { }
+        // Petición mal formada o demasiado grande (p. ej. RequestSizeLimit): es culpa del cliente, no se registra como error del sistema.
+        catch (BadHttpRequestException ex) when (!ctx.Response.HasStarted)
+        {
+            ctx.Response.Clear();
+            ctx.Response.StatusCode = ex.StatusCode;
+            await ctx.Response.WriteAsJsonAsync(new { errors = new[] { ex.StatusCode == StatusCodes.Status413PayloadTooLarge ? "El envío es demasiado grande." : "La petición no es válida." } });
+        }
         catch (Exception ex)
         {
             Guid? uid = Guid.TryParse(ctx.User.FindFirstValue("sub"), out var g) ? g : null;

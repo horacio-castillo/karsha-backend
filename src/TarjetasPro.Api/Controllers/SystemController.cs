@@ -187,6 +187,7 @@ public class ClientLogController(SystemLogger log) : ControllerBase
     [HttpPost("client")]
     [AllowAnonymous]
     [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("public")]
+    [RequestSizeLimit(32 * 1024)] // un error del navegador no pesa más; frena cuerpos gigantes anónimos
     public async Task<IActionResult> Client(ClientErrorRequest r)
     {
         if (string.IsNullOrWhiteSpace(r.Message)) return NoContent();
