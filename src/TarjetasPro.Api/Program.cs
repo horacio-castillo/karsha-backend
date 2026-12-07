@@ -61,10 +61,11 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(10) }));
-    // Login / confirmación / login social: frena fuerza bruta (por IP).
+    // Login / confirmación / login social: frena fuerza bruta (por IP). Cada cuenta ya se bloquea sola tras 5 fallos (Identity Lockout),
+    // así que el tope por IP puede ser holgado: una oficina o un café con el mismo wifi no queda fuera por los errores de otros.
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 8, Window = TimeSpan.FromMinutes(5) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(5) }));
     // Fotos del álbum: en una fiesta muchos invitados comparten el wifi (misma IP), por eso el tope es alto pero frena abusos.
     o.AddPolicy("album", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
