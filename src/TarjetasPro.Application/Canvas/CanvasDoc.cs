@@ -229,6 +229,13 @@ public static partial class CanvasRules
         // y ponían todos los textos del mismo tamaño, así que primero va un cálculo con vw/vh que da el mismo ancho del lienzo.
         var wide = stacked ? "min(100vw,1100px)" : tv ? $"min(100vw,calc(100vh * {N(Width)} / {N(h)}))" : "min(100vw,440px)";
         css.Append($".cv{{--u:calc({wide} / {N(Width)})}}");
+        // Menú horizontal abierto en un celular vertical: se gira 90° para que ocupe el largo de la pantalla
+        // (casi el doble de tamaño que encogido al ancho). Al voltear el teléfono se ve normal.
+        if (tv && !stacked && Width > h)
+        {
+            var rot = $"min(100vh,calc(100vw * {N(Width)} / {N(h)}))";
+            css.Append($"@media(orientation:portrait) and (max-width:820px){{body{{height:100vh;min-height:0;overflow:hidden}}.cv{{flex:none;width:{rot};--u:calc({rot} / {N(Width)});rotate:90deg}}}}");
+        }
         if (!tv && !stacked) css.Append($"@media(min-width:900px){{.cv{{--u:calc(460px / {N(Width)})}}}}");
         css.Append($"@supports(width:1cqw){{.cv{{--u:calc(100cqw / {N(Width)})}}}}");
         // La imagen de fondo va encima del color: en CSS el color solo puede ser la última capa
