@@ -74,7 +74,19 @@ public class CardsController(AppDbContext db, IConfiguration config, IOptions<Pa
             .Select(c => new { S = new CardSummary(c.Id, c.Title, c.Slug, c.TemplateId, c.Template!.Name,
                 c.Status.ToString(), c.UpdatedAt, db.CardVisits.Count(v => v.CardId == c.Id), c.ExpiresAt, c.Plan.ToString(), c.Product), c.DataJson, c.CanvasJson })
             .ToListAsync();
-        return Ok(rows.Select(r => r.S with { Thumb = ThumbOf(r.DataJson, r.CanvasJson) }));
+        return Ok(rows.Select(r => r.S with { Thumb = ThumbOf(r.DataJson, r.CanvasJson), Tv = IsTvCanvas(r.CanvasJson) }));
+    }
+
+    /// <summary>El lienzo es de pantalla de TV (1280×720). Solo esos se pueden transmitir a la tele.</summary>
+    private static bool IsTvCanvas(string? canvasJson)
+    {
+        if (string.IsNullOrWhiteSpace(canvasJson)) return false;
+        try
+        {
+            using var cv = System.Text.Json.JsonDocument.Parse(canvasJson);
+            return cv.RootElement.TryGetProperty("width", out var w) && w.TryGetDouble(out var px) && px >= CanvasRules.TvWidth;
+        }
+        catch (System.Text.Json.JsonException) { return false; }
     }
 
     /// <summary>La foto de la tarjeta para la miniatura de «Mis tarjetas»: la foto o el logo; en el lienzo, la foto redonda o la primera imagen.</summary>
