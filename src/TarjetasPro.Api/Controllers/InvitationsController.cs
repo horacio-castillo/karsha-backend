@@ -27,6 +27,10 @@ public record GiftReceivedRequest(bool Received);
 [Authorize]
 public class InvitationsController(AppDbContext db) : ControllerBase
 {
+    /// <summary>Hora de México (sin horario de verano desde 2022). Las fechas de evento se guardan en UTC.</summary>
+    private static readonly TimeZoneInfo Mx = FindMx();
+    private static TimeZoneInfo FindMx() { try { return TimeZoneInfo.FindSystemTimeZoneById("America/Mexico_City"); } catch { return TimeZoneInfo.CreateCustomTimeZone("MX", TimeSpan.FromHours(-6), "México", "México"); } }
+    private static DateTime MxDate(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Mx).Date;
     private const int MaxGuests = 500;
     private const int MaxPerRequest = 200;
 
@@ -223,7 +227,8 @@ public class InvitationsController(AppDbContext db) : ControllerBase
         if (inv is null) return NotFound();
         var g = inv.Guests.OrderBy(x => x.Name).ToList();
         var confirmed = g.Where(x => x.Status == GuestStatus.Confirmed).ToList();
-        var daysLeft = inv.EventDate is { } d ? (int?)Math.Max(0, (int)Math.Ceiling((d.Date - DateTime.UtcNow.Date).TotalDays)) : null;
+        // Días de calendario en hora de México: una boda el 20 a las 18:00 se guarda como 21 a las 00:00 UTC y antes contaba un día de más.
+        var daysLeft = inv.EventDate is { } d ? (int?)Math.Max(0, (int)Math.Round((MxDate(d) - MxDate(DateTime.UtcNow)).TotalDays)) : null;
         var tables = SeatingRules.TableNames(SeatingRules.Parse(inv.SeatingJson));
         return Ok(new
         {
