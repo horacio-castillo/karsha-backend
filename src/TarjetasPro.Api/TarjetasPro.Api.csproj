@@ -23,6 +23,8 @@
   <ItemGroup>
     <!-- Letra para la imagen al compartir (OgCardImage): el servidor Linux no trae fuentes. -->
     <None Update="Assets\fonts\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Lo que se sube en desarrollo no va a producción: allá las fotos van a Drive y la carpeta se crea sola al guardar. -->
+    <Content Update="wwwroot\uploads\**" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
   <ItemGroup>
