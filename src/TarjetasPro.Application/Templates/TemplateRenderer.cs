@@ -27,9 +27,10 @@ public static partial class TemplateRenderer
         c.hidden=false;bar.style.display=count?'flex':'none';if(!count)panel.hidden=true;cn.textContent=count;ct.textContent=priced&&sum?' \u00b7 '+money(sum):'';
         var total=priced&&sum?money(sum):'';tot.textContent=total?'Total: '+total:'';
         var t2=total?tpl:tpl.split('\n').filter(function(l){return l.indexOf('{total}')<0}).join('\n');var text=t2.replace('{pedido}',msg.join('\n')).replace('{total}',total);
-        send.href='https://wa.me/'+wa+'?text='+encodeURIComponent(text)}
+        send.href='https://wa.me/'+wa+'?text='+encodeURIComponent(text);try{parent.postMessage({karshaCart:count?1:0},'*')}catch(x){}}
         document.body.classList.add('cart-on');
         document.addEventListener('click',function(e){var t=e.target,a=t.getAttribute&&t.getAttribute('data-act');if(a){var p=t.closest('.prod');var i=prods.indexOf(p);q[i]=Math.max(0,(q[i]||0)+(a==='inc'?1:-1));render();return}
+        var wl=t.closest&&t.closest('a[href*="wa.me"],a[href*="whatsapp.com"]');if(wl&&!wl.classList.contains('csend')&&bar.style.display==='flex'){e.preventDefault();panel.hidden=false;return}
         if(t.closest('.copen'))panel.hidden=!panel.hidden;if(t.closest('.cclose'))panel.hidden=true});
         render()})();
         """;
@@ -145,10 +146,16 @@ public static partial class TemplateRenderer
         public bool Any => Bg is not null || Top is not null || Bottom is not null || Mascot is not null;
     }
 
+    /// <summary>Marcador de las plantillas para sus imágenes fijas: se cambia por {assetBase}/gfx al renderizar.</summary>
+    public const string GfxToken = "[[gfx]]";
+
     public static string Render(string html, string css, IReadOnlyDictionary<string, string>? data,
         string assetBase = "", bool watermark = false, Extras? extras = null)
     {
         assetBase = assetBase.TrimEnd('/');
+        // Fotos propias de la plantilla (wwwroot/gfx): [[gfx]] apunta a la API que sirve la tarjeta.
+        html = html.Replace(GfxToken, assetBase + "/gfx");
+        css = css.Replace(GfxToken, assetBase + "/gfx");
         if (extras?.Theme?.Hidden is { Length: > 0 } hidden && data is not null)
             data = data.Where(kv => !hidden.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
         var (clean, lists) = Sanitize(data, assetBase, extras?.Detail == true);

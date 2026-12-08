@@ -19,6 +19,7 @@ public static class DbSeeder
         await TemplateSeeder.SeedAsync(db);
         await ExecutiveTemplates.SeedAsync(db);
         await PortraitTemplates.SeedAsync(db);
+        await PhotoTemplates.SeedAsync(db);
         await InvitationTemplates.SeedAsync(db);
         await MenuTemplates.SeedAsync(db);
         await CatalogTemplates.SeedAsync(db);

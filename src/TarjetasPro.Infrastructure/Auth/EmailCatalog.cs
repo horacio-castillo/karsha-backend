@@ -33,9 +33,9 @@ public static class EmailCatalog
 
     // 0 · Cuenta
     public static string Verification(string fullName, string link) => EmailTemplate.Render(
-        "Un toque y tu cuenta queda lista para crear tu tarjeta.",
+        "Un toque y tu cuenta queda lista para empezar a crear.",
         "Confirma tu correo",
-        P($"Hola <b>{E(fullName)}</b>, ¡bienvenido a KARSHA!") + P("Solo falta confirmar que este correo es tuyo para que puedas crear y publicar tu tarjeta digital.", "0"),
+        P($"Hola <b>{E(fullName)}</b>, ¡bienvenido a KARSHA!") + P("Solo falta confirmar que este correo es tuyo para que puedas crear y publicar tu tarjeta, invitación, catálogo o menú.", "0"),
         "Confirmar mi correo", link,
         P("El enlace vence en 24 horas. Si tú no creaste esta cuenta, ignora este mensaje y no pasará nada.", "0"),
         footer: "Recibiste este correo porque alguien usó esta dirección para crear una cuenta.");

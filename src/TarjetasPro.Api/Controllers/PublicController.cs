@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -77,9 +78,12 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
     public async Task<IActionResult> Visit(string slug, [FromBody] VisitRequest? body)
     {
         var normalized = SlugRules.Normalize(slug);
-        var id = await db.Cards.Where(c => c.Slug == normalized && c.Status == CardStatus.Published && (c.ExpiresAt == null || c.ExpiresAt > DateTime.UtcNow) && db.Users.Any(u => u.Id == c.UserId && u.IsActive))
-            .Select(c => (Guid?)c.Id).FirstOrDefaultAsync();
-        if (id is null) return NotFound();
+        var hit = await db.Cards.Where(c => c.Slug == normalized && c.Status == CardStatus.Published && (c.ExpiresAt == null || c.ExpiresAt > DateTime.UtcNow) && db.Users.Any(u => u.Id == c.UserId && u.IsActive))
+            .Select(c => new { c.Id, c.UserId }).FirstOrDefaultAsync();
+        if (hit is null) return NotFound();
+        // El dueño revisando su propia tarjeta no es una visita: no se cuenta en sus estadísticas.
+        if (Guid.TryParse(User.FindFirstValue("sub"), out var me) && me == hit.UserId) return NoContent();
+        Guid? id = hit.Id;
         var ua = Request.Headers.UserAgent.ToString();
         var ip = TarjetasPro.Infrastructure.Analytics.VisitInfo.CleanIp(HttpContext.Connection.RemoteIpAddress);
         var visit = new CardVisit

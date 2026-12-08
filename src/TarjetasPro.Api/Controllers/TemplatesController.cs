@@ -69,6 +69,10 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
         return t is null ? NotFound() : Ok(Detail(t));
     }
 
+    /// <summary>Datos de ejemplo con el puesto de la plantilla: la de Dentista dice «Dentista», no «Diseñadora UX».</summary>
+    private static IReadOnlyDictionary<string, string> SampleFor(TarjetasPro.Domain.Entities.Template t) =>
+        string.IsNullOrWhiteSpace(t.Profession) ? CardFields.Sample : new Dictionary<string, string>(CardFields.Sample) { ["puesto"] = t.Profession.Split('/')[0].Trim() };
+
     /// <summary>Vista previa de una plantilla guardada con datos de ejemplo.</summary>
     [HttpGet("{id:guid}/preview")]
     public async Task<IActionResult> PreviewSaved(Guid id)
@@ -77,7 +81,7 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
         if (t is null || (!t.IsActive && !IsAdmin)) return NotFound();
         var apiBase = $"{Request.Scheme}://{Request.Host}";
         var extras = new TemplateRenderer.Extras(Art: ArtCatalog.Find(env, t.Code, apiBase));
-        return Ok(new { html = TemplateRenderer.Render(t.Html, t.Css, CardFields.Sample, apiBase, false, extras) });
+        return Ok(new { html = TemplateRenderer.Render(t.Html, t.Css, SampleFor(t), apiBase, false, extras) });
     }
 
     /// <summary>Vistas previas de varias plantillas guardadas en una sola petición (panel del Admin).</summary>
@@ -91,7 +95,7 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
         var items = await db.Templates.AsNoTracking().Where(t => wanted.Contains(t.Id)).ToListAsync();
         var apiBase = $"{Request.Scheme}://{Request.Host}";
         var result = items.ToDictionary(t => t.Id, t =>
-            TemplateRenderer.Render(t.Html, t.Css, CardFields.Sample, apiBase, false,
+            TemplateRenderer.Render(t.Html, t.Css, SampleFor(t), apiBase, false,
                 new TemplateRenderer.Extras(Art: ArtCatalog.Find(env, t.Code, apiBase))));
         Response.Headers.CacheControl = "private, max-age=120";
         return Ok(result);
@@ -106,7 +110,7 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
     /// <summary>Solo en Development: HTML de una plantilla con datos de ejemplo, para capturarlo con Chrome.</summary>
     [HttpGet("dev-render/{code}")]
     [AllowAnonymous]
-    public async Task<IActionResult> DevRender(string code, bool wrap = false)
+    public async Task<IActionResult> DevRender(string code, bool wrap = false, string? foto = null)
     {
         if (!env.IsDevelopment()) return NotFound();
         // Chrome headless no baja de ~500px de ancho: se encuadra la tarjeta en un iframe de 390px.
@@ -115,7 +119,9 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
         var t = await db.Templates.AsNoTracking().FirstOrDefaultAsync(x => x.Code == code);
         if (t is null) return NotFound();
         var apiBase = $"{Request.Scheme}://{Request.Host}";
-        var html = TemplateRenderer.Render(t.Html, t.Css, CardFields.Sample, apiBase, false,
+        // ?foto=https://… prueba el diseño con un retrato real (la foto de ejemplo es un data: que no pasa el filtro).
+        var data = foto is null ? SampleFor(t) : new Dictionary<string, string>(SampleFor(t)) { ["foto"] = foto };
+        var html = TemplateRenderer.Render(t.Html, t.Css, data, apiBase, false,
             new TemplateRenderer.Extras(Art: ArtCatalog.Find(env, t.Code, apiBase)));
         return Content(html, "text/html; charset=utf-8");
     }

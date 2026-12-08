@@ -1,0 +1,4 @@
+# Los scripts de las plantillas se permiten por su huella SHA-256 (TemplateRenderer).
+# Si Git cambia los saltos de línea a CRLF al bajar el repo en Windows, la huella deja de coincidir
+# con la que calcula el navegador y se bloquean el carrito y los botones. Por eso el código va siempre en LF.
+*.cs text eol=lf
