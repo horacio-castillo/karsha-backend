@@ -118,10 +118,13 @@ public class PaymentsController(PaymentService service, AppDbContext db, IOption
 
     [HttpGet]
     [Authorize(Policy = Permissions.CardsViewOwn)]
-    public async Task<IActionResult> Mine([FromQuery] int? page = null, [FromQuery] int pageSize = 10)
+    public async Task<IActionResult> Mine([FromQuery] int? page = null, [FromQuery] int pageSize = 10, [FromQuery] string? product = null)
     {
         var uid = UserId;
-        var q = db.Payments.AsNoTracking().Where(p => p.UserId == uid).OrderByDescending(p => p.CreatedAt);
+        // Con "product" solo salen los pagos de ese producto (cada panel muestra los suyos).
+        var mine = db.Payments.AsNoTracking().Where(p => p.UserId == uid);
+        if (!string.IsNullOrWhiteSpace(product)) mine = mine.Where(p => p.Product == product);
+        var q = mine.OrderByDescending(p => p.CreatedAt);
         var proj = q.Select(p => new PayRow(p.Id, p.Status.ToString(), p.AmountCents, p.Currency, p.CreatedAt, p.PaidAt, p.PeriodEnd, p.CardTitle, p.Extra == InvitationExtras.Gifts ? "Mesa de regalos" : p.Extra == InvitationExtras.Album ? "Álbum digital" : p.Plan.ToString(), p.ReceiptNumber, p.MethodLabel, p.MethodType, p.OxxoReference, p.VoucherUrl, p.VoucherExpiresAt));
         // Sin "page" se conserva la lista simple (la usa la pantalla de pago simulado).
         if (page is null) return Ok((await proj.Take(100).ToListAsync()).Select(Shape));
