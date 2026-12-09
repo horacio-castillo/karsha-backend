@@ -139,6 +139,17 @@ public class AlbumController(AppDbContext db, IConfiguration config, IWebHostEnv
         return n == 0 ? NotFound() : NoContent();
     }
 
+    /// <summary>«Aprobar todas»: las que están por revisar pasan a aprobadas en una sola llamada.</summary>
+    [HttpPost("mine/{id:guid}/photos/approve-pending")]
+    [Authorize(Policy = Permissions.CardsEditOwn)]
+    public async Task<IActionResult> ApprovePending(Guid id)
+    {
+        if (await Own(id) is null) return NotFound();
+        var n = await db.AlbumPhotos.Where(p => p.InvitationId == id && p.Status == AlbumPhotoStatus.Pending)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, AlbumPhotoStatus.Approved));
+        return Ok(new { approved = n });
+    }
+
     /// <summary>Descarga las fotos aprobadas en un .zip («Tía Mari 01.jpg», …).</summary>
     [HttpGet("mine/{id:guid}/zip")]
     [Authorize(Policy = Permissions.CardsViewOwn)]
@@ -150,8 +161,9 @@ public class AlbumController(AppDbContext db, IConfiguration config, IWebHostEnv
             .OrderBy(p => p.CreatedAt).ToListAsync(ct);
         if (photos.Count == 0) return Bad("Aún no hay fotos aprobadas para descargar.");
 
-        var mem = new MemoryStream();
-        using (var zip = new ZipArchive(mem, ZipArchiveMode.Create, leaveOpen: true))
+        // Se arma en un archivo temporal (se borra solo al terminar de enviarlo): con 500 fotos no cabe holgado en la memoria del servidor.
+        var tmp = new FileStream(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+        using (var zip = new ZipArchive(tmp, ZipArchiveMode.Create, leaveOpen: true))
         {
             var used = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (var p in photos)
@@ -166,9 +178,9 @@ public class AlbumController(AppDbContext db, IConfiguration config, IWebHostEnv
                 await src.CopyToAsync(dst, ct);
             }
         }
-        mem.Position = 0;
+        tmp.Position = 0;
         var name = new string(inv.Title.Where(c => char.IsLetterOrDigit(c) || c == ' ').ToArray()).Trim();
-        return File(mem, "application/zip", $"Álbum {(name.Length > 0 ? name : "KARSHA")}.zip");
+        return File(tmp, "application/zip", $"Álbum {(name.Length > 0 ? name : "KARSHA")}.zip");
     }
 
     /// <summary>Reconocimiento del Wrapped: las 3 personas que más fotos subieron (sin contar las escondidas), con una de sus fotos.

@@ -51,7 +51,8 @@ public class PublicInvitationsController(AppDbContext db) : ControllerBase
         // Con secciones, la portada avisa su altura para que la página siga hacia abajo con un solo scroll.
         var sections = SectionRules.Parse(inv.SectionsJson) is { } s ? s with { Sections = s.Sections?.Where(x => x.Visible).ToList() } : null;
         // La mesa de regalos se publica solo con su extra (pagado, heredado o incluido en Pro y Premium).
-        sections = ExtraAccess.Filter(sections, await ExtraAccess.OfAsync(db, inv));
+        var extras = await ExtraAccess.OfAsync(db, inv);
+        sections = ExtraAccess.Filter(sections, extras);
         if (sections?.Sections is { Count: > 0 }) html = CoverHeight.Inject(html);
         // Con portada rápida el front dibuja la portada; no hace falta mandar la plantilla vieja.
         if (sections?.Cover is not null) html = "";
@@ -61,6 +62,8 @@ public class PublicInvitationsController(AppDbContext db) : ControllerBase
             Sections = sections,
             Gifts = SectionRules.RegistryItems(sections).Count > 0 ? await GiftState(inv.Id, guest?.Id) : null,
             EventPassed = InvitationPlans.EventPassed(inv.EventDate, DateTime.UtcNow),
+            // Con el álbum pagado, el día del evento la invitación lleva a subir fotos (además del QR de las mesas).
+            Album = extras.Contains(InvitationExtras.Album) && InvitationPlans.AlbumTime(inv.EventDate, DateTime.UtcNow),
             Guest = guest is null ? null : new
             {
                 guest.Name, guest.MaxPasses, Status = guest.Status.ToString(), guest.ConfirmedPasses, guest.Message,

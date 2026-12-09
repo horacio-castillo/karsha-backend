@@ -483,9 +483,36 @@ public class InvitationsController(AppDbContext db) : ControllerBase
 
     public static CanvasDoc? CanvasOf(Invitation i) => i.CanvasJson is null ? null : JsonSerializer.Deserialize<CanvasDoc>(i.CanvasJson, CanvasRules.Json);
 
-    /// <summary>En el lienzo, el texto «{{invitado}}» se cambia por el nombre de quien recibe la invitación.</summary>
+    /// <summary>
+    /// En el lienzo, el texto «{{invitado}}» se cambia por el nombre de quien recibe la invitación.
+    /// Con el enlace general (sin invitado) ese renglón no aparece: «Para Invitado especial» se leía como un campo sin llenar.
+    /// </summary>
     public static CanvasDoc WithGuest(CanvasDoc d, string? guest) =>
-        d with { Els = d.Els.Select(e => e.Text is { } t && t.Contains("{{invitado}}") ? e with { Text = t.Replace("{{invitado}}", string.IsNullOrWhiteSpace(guest) ? "Invitado especial" : guest) } : e).ToList() };
+        WithoutSampleGallery(d with { Els = d.Els.Select(e => e.Text is { } t && t.Contains("{{invitado}}")
+            ? string.IsNullOrWhiteSpace(guest) ? e with { Text = t.Replace("{{invitado}}", ""), Hidden = true } : e with { Text = t.Replace("{{invitado}}", guest) }
+            : e).ToList() });
+
+    /// <summary>
+    /// Las fotos de ejemplo de la galería (de /gfx/invitacion/, parejas de banco de imágenes) no llegan a los invitados:
+    /// se veían desconocidos en la boda de alguien. La foto principal (la más grande) se queda para no romper la portada;
+    /// esa la pide la lista «Lo que te falta» del editor. Si el espacio que dejan queda vacío, lo de abajo sube.
+    /// </summary>
+    public static CanvasDoc WithoutSampleGallery(CanvasDoc d)
+    {
+        static bool Sample(CanvasEl e) => e.Type == "image" && !e.Hidden && e.Src is { } s && s.StartsWith("/gfx/invitacion/") && !s.EndsWith(".svg");
+        var samples = d.Els.Where(Sample).ToList();
+        if (samples.Count < 2) return d;
+        var hero = samples.MaxBy(e => e.W * e.H)!;
+        var drop = samples.Where(e => e != hero).Select(e => e.Id).ToHashSet();
+        var els = d.Els.Select(e => drop.Contains(e.Id) ? e with { Hidden = true } : e).ToList();
+        if (d.Pages is { Count: > 0 }) return d with { Els = els };
+        var gone = els.Where(e => drop.Contains(e.Id)).ToList();
+        double y0 = gone.Min(e => e.Y), y1 = gone.Max(e => e.Y + e.H);
+        // Solo se cierra el hueco si nada visible lo cruza (p. ej. un fondo o una tarjeta detrás).
+        if (els.Any(e => !e.Hidden && e.Y < y1 && e.Y + e.H > y0)) return d with { Els = els };
+        var dy = y1 - y0;
+        return d with { Height = Math.Max(1, d.Height - dy), Els = els.Select(e => !e.Hidden && e.Y >= y1 ? e with { Y = e.Y - dy } : e).ToList() };
+    }
 
     /// <summary>Detalle con los extras que tiene (pagados, heredados o incluidos en su plan).</summary>
     private async Task<object> DetailAsync(Invitation i) => Detail(i, await ExtraAccess.OfAsync(db, i));

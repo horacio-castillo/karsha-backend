@@ -59,6 +59,9 @@ public static class InvitationPlans
     /// <summary>El evento ya pasó (con un día de margen por zonas horarias): ya no se reciben confirmaciones.</summary>
     public static bool EventPassed(DateTime? eventDate, DateTime now) => eventDate is { } e && e.AddDays(1) <= now;
 
+    /// <summary>Desde unas horas antes del evento (y después) la invitación invita a subir fotos al álbum. Sin fecha, siempre.</summary>
+    public static bool AlbumTime(DateTime? eventDate, DateTime now) => eventDate is not { } e || e.AddHours(-12) <= now;
+
     /// <summary>Invitados que admite cada plan. Sin pago vigente se permite hasta el tope del plan más alto, para que se pueda armar la lista antes de elegir plan.</summary>
     public static int GuestLimit(CardPlan plan) => plan switch
     {

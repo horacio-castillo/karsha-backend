@@ -148,4 +148,37 @@ public class AlbumTests
         Assert.IsType<NotFoundResult>(await otro.Mine(b.Inv.Id));
         Assert.IsType<NotFoundResult>(await otro.SetStatus(b.Inv.Id, id, new(AlbumPhotoStatus.Hidden)));
     }
+
+    [Fact]
+    public async Task Aprobar_todas_pasa_solo_las_por_revisar_y_solo_del_dueno()
+    {
+        using var b = new Boda();
+        await b.Api().Upload("boda-album", Boda.Foto(), "Pepe", null);
+        await b.Api().Upload("boda-album", Boda.Foto(), "Luz", null);
+        await b.Api().Upload("boda-album", Boda.Foto(), "Toño", null);
+        var escondida = await b.F.Db.AlbumPhotos.OrderBy(p => p.CreatedAt).Select(p => p.Id).FirstAsync();
+        await b.Api(owner: true).SetStatus(b.Inv.Id, escondida, new(AlbumPhotoStatus.Hidden));
+
+        var otro = b.Api();
+        otro.ControllerContext.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", Guid.NewGuid().ToString())], "test"));
+        Assert.IsType<NotFoundResult>(await otro.ApprovePending(b.Inv.Id));
+        Assert.Equal(2, await b.F.Db.AlbumPhotos.CountAsync(p => p.Status == AlbumPhotoStatus.Pending));
+
+        Assert.Equal(2, Json(await b.Api(owner: true).ApprovePending(b.Inv.Id)).GetProperty("approved").GetInt32());
+        var fotos = await b.F.Db.AlbumPhotos.AsNoTracking().ToListAsync();
+        Assert.Equal(2, fotos.Count(p => p.Status == AlbumPhotoStatus.Approved));
+        Assert.Equal(AlbumPhotoStatus.Hidden, fotos.Single(p => p.Id == escondida).Status);
+    }
+
+    [Theory]
+    [InlineData(null, true)]     // sin fecha: siempre
+    [InlineData(-30, true)]      // la fiesta ya pasó
+    [InlineData(6, true)]        // empieza en 6 horas
+    [InlineData(48, false)]      // faltan dos días: aún no se invita a subir fotos
+    public void La_invitacion_invita_a_subir_fotos_desde_el_dia_del_evento(int? horasParaElEvento, bool esperado)
+    {
+        var now = new DateTime(2026, 12, 8, 18, 0, 0, DateTimeKind.Utc);
+        DateTime? evento = horasParaElEvento is { } h ? now.AddHours(h) : null;
+        Assert.Equal(esperado, InvitationPlans.AlbumTime(evento, now));
+    }
 }
