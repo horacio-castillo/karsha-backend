@@ -15,7 +15,8 @@ public record CanvasEl(
     string? Font = null, double Radius = 0, double Opacity = 1, bool Italic = false, string? Shape = null,
     string? Icon = null, double Spacing = 0, double Line = 0, string? Shadow = null, bool Locked = false, bool Hidden = false, string? Mask = null, string? Fx = null, string? Anim = null, string? Sticker = null, double StickerW = 0,
     double ImgZoom = 1, double ImgX = 50, double ImgY = 50, string? ImgFit = null, string? Lada = null, string? Gid = null, bool Overlap = false,
-    double Bw = 0, string? Bc = null, double Blur = 0, string? Fill2 = null);
+    double Bw = 0, string? Bc = null, double Blur = 0, string? Fill2 = null,
+    string? Over = null, string? OverDir = null, double OverAmt = 0.7, string? Filter = null);
 
 /// <summary>Una página extra del menú de TV (la primera es el propio <see cref="CanvasDoc"/>).
 /// Secs: cuánto dura en pantalla; 0 = lo que diga el enlace de la TV.</summary>
@@ -107,6 +108,39 @@ public static partial class CanvasRules
     };
     public static readonly string[] MaskNames = [.. Masks.Keys, "polaroid"];
 
+    /// <summary>Filtros de foto de un clic: nombre → CSS filter.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Filters = new Dictionary<string, string>
+    {
+        ["vivo"] = "saturate(1.35) contrast(1.08)",
+        ["calido"] = "sepia(.25) saturate(1.25) hue-rotate(-8deg) brightness(1.03)",
+        ["frio"] = "saturate(1.1) hue-rotate(12deg) brightness(1.02) contrast(1.05)",
+        ["bn"] = "grayscale(1) contrast(1.1)",
+        ["sepia"] = "sepia(.75) contrast(1.05)",
+        ["drama"] = "contrast(1.35) saturate(1.15) brightness(.92)",
+        ["suave"] = "contrast(.88) brightness(1.08) saturate(.85)",
+        ["noche"] = "brightness(.8) contrast(1.15) saturate(.9) hue-rotate(10deg)",
+        ["oro"] = "sepia(.45) saturate(1.6) hue-rotate(-12deg) contrast(1.05)",
+    };
+    /// <summary>Direcciones del degradado sobre foto.</summary>
+    public static readonly string[] OverDirs = ["abajo", "arriba", "fundir", "todo", "diagonal", "centro"];
+
+    /// <summary>CSS del degradado sobre una foto (null si no tiene).</summary>
+    public static string? OverlayCss(string? color, string? dir, double amt)
+    {
+        if (color is null || color == "transparent" || dir is null || !OverDirs.Contains(dir)) return null;
+        var c = color.Length == 4 ? $"#{color[1]}{color[1]}{color[2]}{color[2]}{color[3]}{color[3]}" : color[..7];
+        string A(double a) => c + ((int)Math.Round(Math.Clamp(a, 0, 1) * 255)).ToString("x2");
+        return dir switch
+        {
+            "abajo" => $"linear-gradient(180deg,{A(0)} 35%,{A(amt)} 100%)",
+            "arriba" => $"linear-gradient(0deg,{A(0)} 35%,{A(amt)} 100%)",
+            "fundir" => $"linear-gradient(180deg,{A(0)} 40%,{A(amt * .6)} 70%,{A(1)} 100%)",
+            "todo" => A(amt),
+            "diagonal" => $"linear-gradient(135deg,{A(amt)} 0%,{A(0)} 75%)",
+            _ => $"radial-gradient(ellipse at center,{A(0)} 45%,{A(amt)} 100%)",
+        };
+    }
+
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     [GeneratedRegex(@"^#[0-9a-fA-F]{3,8}$")]
@@ -164,12 +198,16 @@ public static partial class CanvasRules
                 Anims.Contains(e.Anim ?? "") && (e.Anim != "type" || e.Type == "text") ? e.Anim : null,
                 e.Type == "image" ? Color(e.Sticker) : null, e.Type == "image" ? Clamp(e.StickerW, 0, 12) : 0,
                 e.Type == "image" ? Clamp(e.ImgZoom, 1, 4) : 1, e.Type == "image" ? Clamp(e.ImgX, 0, 100) : 50, e.Type == "image" ? Clamp(e.ImgY, 0, 100) : 50,
-                e.Type == "image" && e.ImgFit == "contain" ? "contain" : null,
+                e.Type == "image" && e.ImgFit is "contain" or "cover" ? e.ImgFit : null,
                 e.Type is "button" or "icon" && e.Kind is "whatsapp" or "telefono" && !string.IsNullOrWhiteSpace(e.Lada) ? TarjetasPro.Application.Cards.Phones.CleanLada(e.Lada) : null,
                 new string((e.Gid ?? "").Where(char.IsAsciiLetterOrDigit).Take(12).ToArray()) is { Length: > 0 } gid ? gid : null,
                 e.Overlap && e.Type is "text" or "button",
                 e.Type is "image" or "icon" ? 0 : Clamp(e.Bw, 0, 12), e.Type is "image" or "icon" ? null : Color(e.Bc), e.Type is "shape" or "button" or "text" ? Clamp(e.Blur, 0, 30) : 0,
-                e.Type is "shape" or "button" or "text" ? Color(e.Fill2) : null));
+                e.Type is "shape" or "button" or "text" ? Color(e.Fill2) : null,
+                e.Type == "image" && OverDirs.Contains(e.OverDir ?? "") ? Color(e.Over) : null,
+                e.Type == "image" && OverDirs.Contains(e.OverDir ?? "") && Color(e.Over) is not null ? e.OverDir : null,
+                e.Type == "image" ? Clamp(e.OverAmt, 0.1, 1) : 0.7,
+                e.Type == "image" && e.Filter is not null && Filters.ContainsKey(e.Filter) ? e.Filter : null));
         }
         return els;
     }
@@ -306,6 +344,7 @@ public static partial class CanvasRules
                     var n = $"calc({N(e.StickerW)} * var(--u))";
                     var f = string.Join(' ', new[] { "1 0", "-1 0", "0 1", "0 -1", ".7 .7", "-.7 .7", ".7 -.7", "-.7 -.7" }.Select(d => { var p = d.Split(' '); return $"drop-shadow(calc({p[0]} * {n}) calc({p[1]} * {n}) 0 {e.Sticker})"; }));
                     if (e.Shadow is not null) f += $" drop-shadow(0 calc(5 * var(--u)) calc(8 * var(--u)) rgba(0,0,0,.35))";
+                    if (e.Filter is { } pf0 && Filters.TryGetValue(pf0, out var pfc0)) f = pfc0 + " " + f;
                     st.Append($"filter:{f};");
                 }
                 if (e.Shadow is { } sh && !sticker)
@@ -339,12 +378,17 @@ public static partial class CanvasRules
                             var gfx = src.StartsWith("/gfx/", StringComparison.Ordinal);
                             // Lo del primer pantallazo baja de inmediato; lo de más abajo, al acercarse.
                             var load = e.Y < 900 ? (src.StartsWith("/uploads/", StringComparison.Ordinal) ? " fetchpriority=\"high\"" : "") : " loading=\"lazy\"";
-                            if (!adjusted) html.Append($"<img class=\"e\" src=\"{Enc(Asset(src))}\" alt=\"\"{load} decoding=\"async\" style=\"{st}{(gfx ? "object-fit:contain;" : "")}\">");
+                            // Filtro de foto: va en la imagen (si ya lleva borde tipo sticker, se sumó arriba).
+                            var pf = !sticker && e.Filter is { } fk && Filters.TryGetValue(fk, out var fcss) ? $"filter:{fcss};" : "";
+                            if (!adjusted) html.Append($"<img class=\"e\" src=\"{Enc(Asset(src))}\" alt=\"\"{load} decoding=\"async\" style=\"{st}{pf}{(gfx ? "object-fit:contain;" : "")}\">");
                             else
                             {
-                                var fit = gfx || e.ImgFit == "contain" ? "contain" : "cover";
-                                html.Append($"<div class=\"e\" style=\"{st}overflow:hidden;\"><img src=\"{Enc(Asset(src))}\" alt=\"\"{load} decoding=\"async\" style=\"display:block;width:100%;height:100%;object-fit:{fit};object-position:{N(e.ImgX)}% {N(e.ImgY)}%;transform:scale({N(e.ImgZoom)});transform-origin:{N(e.ImgX)}% {N(e.ImgY)}%\"></div>");
+                                var fit = e.ImgFit == "cover" ? "cover" : gfx || e.ImgFit == "contain" ? "contain" : "cover";
+                                html.Append($"<div class=\"e\" style=\"{st}overflow:hidden;\"><img src=\"{Enc(Asset(src))}\" alt=\"\"{load} decoding=\"async\" style=\"display:block;width:100%;height:100%;object-fit:{fit};object-position:{N(e.ImgX)}% {N(e.ImgY)}%;transform:scale({N(e.ImgZoom)});transform-origin:{N(e.ImgX)}% {N(e.ImgY)}%;{pf}\"></div>");
                             }
+                            // Degradado sobre la foto: una capa encima con el mismo recorte, que no estorba los toques.
+                            if (OverlayCss(e.Over, e.OverDir, e.OverAmt) is { } ov)
+                                html.Append($"<div class=\"e\" aria-hidden=\"true\" style=\"{st.ToString().Replace("box-shadow:", "--x:").Replace("filter:", "--y:")}background:{ov};pointer-events:none;\"></div>");
                         }
                         break;
                     case "shape":
