@@ -49,6 +49,12 @@ public static partial class TemplateRenderer
     private const string BgJs = "(function(){var last,q;function rgb(s){var m=s&&s.match(/[\\d.]+/g);return m?m.map(Number):null}function lum(c){return(.299*c[0]+.587*c[1]+.114*c[2])/255}function probe(){var el=document.elementFromPoint(innerWidth-40,innerHeight-40),v=null,s,c,g;for(;el;el=el.parentElement){if(el.tagName==='IMG'||el.tagName==='VIDEO'||el.tagName==='IFRAME')return;s=getComputedStyle(el);if(s.backgroundImage&&s.backgroundImage!=='none'){g=s.backgroundImage.match(/rgba?\\([^)]+\\)/g);if(!g)return;v=lum(rgb(g[g.length-1]));break}c=rgb(s.backgroundColor);if(c&&(c.length<4||c[3]>.5)){v=lum(c);break}}if(v===null)v=1;var t=v<.55?'dark':'light';if(t!==last){last=t;parent.postMessage({karshaBg:t},'*')}}function later(){if(!q)q=requestAnimationFrame(function(){q=0;probe()})}addEventListener('load',probe);addEventListener('scroll',later,true);addEventListener('resize',later);probe();document.querySelectorAll('img').forEach(function(i){if(i.complete&&i.naturalWidth)return;var own=getComputedStyle(i).animationName!=='none';i.classList.add('k-ld');if(!own)i.classList.add('k-sh');function off(){i.classList.remove('k-ld','k-sh')}i.addEventListener('load',function(){off();if(!own)i.classList.add('k-in')});i.addEventListener('error',off)})})()";
     /// <summary>Mientras una imagen baja se ve un brillo translúcido en su lugar; al llegar aparece con un fundido. Lo activa BgJs.</summary>
     private const string LoadCss = "img.k-ld{background:linear-gradient(100deg,rgba(150,150,150,.12) 35%,rgba(150,150,150,.28) 50%,rgba(150,150,150,.12) 65%) 0 0/300% 100%}img.k-sh{animation:k-sh 1.4s linear infinite}img.k-in{animation:k-in .4s ease-out}@keyframes k-sh{from{background-position:100% 0}to{background-position:0 0}}@keyframes k-in{from{opacity:0}}@media(prefers-reduced-motion:reduce){img.k-sh,img.k-in{animation:none}}";
+    /// <summary>
+    /// Nombre largo: hasta 2 renglones se ve con la letra del diseño; si pasa, la letra baja poco a poco
+    /// y nunca a menos del 70 %, para que siempre se lea. El nombre llega en &lt;meta name="k-name"&gt;.
+    /// </summary>
+    private const string NameJs = "(function(){var m=document.querySelector('meta[name=k-name]'),n=m&&m.content.replace(/\\s+/g,' ').trim();if(!n)return;function t(e){return e.textContent.replace(/\\s+/g,' ').trim()}function fit(){[].slice.call(document.body.querySelectorAll('*')).filter(function(e){return t(e)===n&&![].some.call(e.children,function(c){return t(c)===n})}).forEach(function(e){e.style.fontSize='';var f=parseFloat(getComputedStyle(e).fontSize),s=f;function lines(){var c=getComputedStyle(e);return e.getBoundingClientRect().height/(parseFloat(c.lineHeight)||parseFloat(c.fontSize)*1.2)}while(s>f*.7&&lines()>2.3){s-=1;e.style.fontSize=s+'px'}})}if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);fit();addEventListener('resize',fit)})();";
+    private static readonly string NameHash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(NameJs)));
     private static readonly string BgHash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(BgJs)));
     private static readonly string YtHash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(YtJs)));
     private static readonly string CartHash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(CartJs)));
@@ -212,16 +218,17 @@ public static partial class TemplateRenderer
         var hasYt = gallery.Contains("data-yt=\"", StringComparison.Ordinal);
         var hasProds = body.Contains("<article class=\"prod\"", StringComparison.Ordinal);
         var hasDetail = hasProds && extras?.Detail == true;
-        var scriptSrc = $" 'sha256-{BgHash}'" + (hasCart ? $" 'sha256-{CartHash}'" : "") + (hasYt ? $" 'sha256-{YtHash}'" : "") + (hasProds ? $" 'sha256-{CatHash}'" : "");
+        var hasName = clean.TryGetValue("nombre", out var nm) && nm.Length > 0;
+        var scriptSrc = $" 'sha256-{BgHash}'" + (hasName ? $" 'sha256-{NameHash}'" : "") + (hasCart ? $" 'sha256-{CartHash}'" : "") + (hasYt ? $" 'sha256-{YtHash}'" : "") + (hasProds ? $" 'sha256-{CatHash}'" : "");
 
         return $"""
             <!doctype html>
             <html lang="es" translate="no"><head><meta charset="utf-8"><meta name="google" content="notranslate">
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <meta http-equiv="Content-Security-Policy" content="{Csp}{(scriptSrc.Length > 0 ? "; script-src" + scriptSrc : "")}">
-            <base target="_blank">
+            <base target="_blank">{(hasName ? $"<meta name=\"k-name\" content=\"{nm}\">" : "")}
             <style>{css}{LoadCss}{(hasProds ? CatCss : "")}{(hasCart ? CartCss + (watermark ? "#cart .cbar,#cart .cpanel{bottom:36px!important}.cart-on .page,.cart-on .catalog{padding-bottom:110px}" : "") : "")}</style></head>
-            <body>{artBefore}{decor}{stickers}{body}{artAfter}{gallery}{(watermark ? Watermark : "")}{(hasDetail ? DetailHtml : "")}{(hasCart ? "<script>" + CartJs + "</script>" : "")}{(hasProds ? "<script>" + CatJs + "</script>" : "")}{(hasYt ? "<script>" + YtJs + "</script>" : "")}<script>{BgJs}</script></body></html>
+            <body>{artBefore}{decor}{stickers}{body}{artAfter}{gallery}{(watermark ? Watermark : "")}{(hasDetail ? DetailHtml : "")}{(hasCart ? "<script>" + CartJs + "</script>" : "")}{(hasProds ? "<script>" + CatJs + "</script>" : "")}{(hasYt ? "<script>" + YtJs + "</script>" : "")}<script>{BgJs}</script>{(hasName ? "<script>" + NameJs + "</script>" : "")}</body></html>
             """;
     }
 
