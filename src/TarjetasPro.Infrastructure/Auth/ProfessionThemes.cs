@@ -327,6 +327,9 @@ public static class ProfessionThemes
         css = $"@import url('https://fonts.googleapis.com/css2?family={t.FontQuery}&display=swap');\n{css}";
         if (!t.HeadFont.Contains("Serif") && t.HeadFont is not ("Merriweather" or "Playfair Display" or "Lora"))
             css = css.Replace($"'{t.HeadFont}',Georgia,serif", $"'{t.HeadFont}',system-ui,sans-serif");
+        // Las letras cursivas (Pacifico) bajan mucho la «p» y la «g»: con interlineado corto pisan el puesto.
+        if (t.HeadFont is "Pacifico")
+            css += "\nh1{line-height:1.4}\n";
 
         return new Template
         {
