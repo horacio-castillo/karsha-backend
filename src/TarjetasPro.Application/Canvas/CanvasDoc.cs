@@ -282,10 +282,14 @@ public static partial class CanvasRules
         css.Append($".cv{{--u:calc({wide} / {N(Width)})}}");
         // Menú horizontal abierto en un celular vertical: se gira 90° para que ocupe el largo de la pantalla
         // (casi el doble de tamaño que encogido al ancho). Al voltear el teléfono se ve normal.
+        // Solo con pantalla táctil: en la compu el menú se muestra en un marco angosto y vertical, y sin esto salía acostado.
+        // Un aviso abajo pide girar el teléfono y se desvanece a los pocos segundos.
         if (tv && !stacked && Width > h)
         {
             var rot = $"min(100vh,calc(100vw * {N(Width)} / {N(h)}))";
-            css.Append($"@media(orientation:portrait) and (max-width:820px){{body{{height:100vh;min-height:0;overflow:hidden}}.cv{{flex:none;width:{rot};--u:calc({rot} / {N(Width)});rotate:90deg}}}}");
+            css.Append($"@media(orientation:portrait) and (max-width:820px) and (pointer:coarse){{body{{height:100vh;min-height:0;overflow:hidden}}.cv{{flex:none;width:{rot};--u:calc({rot} / {N(Width)});rotate:90deg}}");
+            css.Append("body::after{content:'Gira tu teléfono para ver el menú derecho';position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));translate:-50% 0;z-index:9;padding:10px 16px 10px 40px;border-radius:999px;background:rgba(20,18,16,.88) url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='7' y='3' width='10' height='18' rx='2'/%3E%3Cpath d='M3 13a9 9 0 0 0 6 7.5M21 11a9 9 0 0 0-6-7.5'/%3E%3C/svg%3E\") 14px 50%/18px no-repeat;color:#fff;font:500 14px/1.3 system-ui,sans-serif;white-space:nowrap;pointer-events:none;animation:kgira 5s ease forwards}");
+            css.Append("@keyframes kgira{0%,80%{opacity:1}100%{opacity:0;visibility:hidden}}}");
         }
         if (!tv && !stacked) css.Append($"@media(min-width:900px){{.cv{{--u:calc(460px / {N(Width)})}}}}");
         css.Append($"@supports(width:1cqw){{.cv{{--u:calc(100cqw / {N(Width)})}}}}");

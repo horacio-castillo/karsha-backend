@@ -70,4 +70,12 @@ public class CanvasTvTests
         Assert.Contains("@supports(width:1cqw){.cv{--u:calc(100cqw / 390)}}", html);
         Assert.Contains(".cv{--u:calc(min(100vw,440px) / 390)}", html);
     }
+
+    [Fact]
+    public void Menu_horizontal_solo_gira_en_celular_tactil_y_avisa()
+    {
+        var html = CanvasRules.Render(new CanvasDoc(720, "#000000", null, [Text(640, 320)], Width: 1280), "https://api.test", false);
+        Assert.Contains("(max-width:820px) and (pointer:coarse)", html);
+        Assert.Contains("Gira tu teléfono", html);
+    }
 }
