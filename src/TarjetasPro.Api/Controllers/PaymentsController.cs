@@ -125,7 +125,7 @@ public class PaymentsController(PaymentService service, AppDbContext db, IOption
         var mine = db.Payments.AsNoTracking().Where(p => p.UserId == uid);
         if (!string.IsNullOrWhiteSpace(product)) mine = mine.Where(p => p.Product == product);
         var q = mine.OrderByDescending(p => p.CreatedAt);
-        var proj = q.Select(p => new PayRow(p.Id, p.Status.ToString(), p.AmountCents, p.Currency, p.CreatedAt, p.PaidAt, p.PeriodEnd, p.CardTitle, p.Extra == InvitationExtras.Gifts ? "Mesa de regalos" : p.Extra == InvitationExtras.Album ? "Álbum digital" : p.Plan.ToString(), p.ReceiptNumber, p.MethodLabel, p.MethodType, p.OxxoReference, p.VoucherUrl, p.VoucherExpiresAt));
+        var proj = q.Select(p => new PayRow(p.Id, p.Status.ToString(), p.AmountCents, p.Currency, p.CreatedAt, p.PaidAt, p.PeriodEnd, p.CardTitle, p.Extra == InvitationExtras.Gifts ? "Mesa de regalos" : p.Extra == InvitationExtras.Album ? "Álbum digital" : p.Plan.ToString(), p.ReceiptNumber, p.MethodLabel, p.MethodType, p.OxxoReference, p.VoucherUrl, p.VoucherExpiresAt, p.Product));
         // Sin "page" se conserva la lista simple (la usa la pantalla de pago simulado).
         if (page is null) return Ok((await proj.Take(100).ToListAsync()).Select(Shape));
         pageSize = Math.Clamp(pageSize, 1, 50);
@@ -136,11 +136,11 @@ public class PaymentsController(PaymentService service, AppDbContext db, IOption
         return Ok(new { items, total, page = pg, pageSize, pages });
     }
 
-    private record PayRow(Guid Id, string Status, int AmountCents, string Currency, DateTime CreatedAt, DateTime? PaidAt, DateTime? PeriodEnd, string Card, string Plan, int? ReceiptNumber, string? Method, string? MethodType, string? OxxoReference, string? VoucherUrl, DateTime? VoucherExpiresAt);
+    private record PayRow(Guid Id, string Status, int AmountCents, string Currency, DateTime CreatedAt, DateTime? PaidAt, DateTime? PeriodEnd, string Card, string Plan, int? ReceiptNumber, string? Method, string? MethodType, string? OxxoReference, string? VoucherUrl, DateTime? VoucherExpiresAt, string Product);
 
     private static object Shape(PayRow p) => new
     {
-        p.Id, p.Status, p.AmountCents, p.Currency, p.CreatedAt, p.PaidAt, p.PeriodEnd, p.Card, p.Plan, p.Method, p.MethodType, p.OxxoReference, p.VoucherUrl, p.VoucherExpiresAt,
+        p.Id, p.Status, p.AmountCents, p.Currency, p.CreatedAt, p.PaidAt, p.PeriodEnd, p.Card, p.Plan, p.Method, p.MethodType, p.OxxoReference, p.VoucherUrl, p.VoucherExpiresAt, p.Product,
         Folio = Payment.Folio(p.ReceiptNumber, p.PaidAt),
     };
 

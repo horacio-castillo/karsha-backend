@@ -57,6 +57,8 @@ public class InvitationsController(AppDbContext db) : ControllerBase
                 // Portada premium (ver InvitationPlans.PremiumPrefix): el diálogo de pago ofrece solo el plan Premium.
                 IsPremium = i.SectionsJson != null && i.SectionsJson.Contains("\"premium-"),
                 Guests = i.Guests.Count,
+                // Lugares (pases) en total: «Confirmed» cuenta lugares, no invitados.
+                Passes = i.Guests.Sum(g => g.MaxPasses),
                 Confirmed = i.Guests.Where(g => g.Status == GuestStatus.Confirmed).Sum(g => g.ConfirmedPasses),
                 Declined = i.Guests.Count(g => g.Status == GuestStatus.Declined),
                 Pending = i.Guests.Count(g => g.Status == GuestStatus.Pending),
