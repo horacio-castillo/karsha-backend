@@ -81,7 +81,20 @@ public static partial class CanvasRules
         ["tijeras"] = "M6 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12",
         ["llave"] = "M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4",
     };
-    public static readonly string[] Kinds = ["whatsapp", "telefono", "email", "web", "mapa", "facebook", "instagram", "tiktok", "linkedin"];
+    public static readonly string[] Kinds = ["whatsapp", "telefono", "email", "web", "mapa", "facebook", "instagram", "tiktok", "linkedin", "rsvp"];
+
+    /// <summary>
+    /// Botón «Confirmar asistencia» de una invitación: abre el formulario de KARSHA en la página de la invitación
+    /// (la invitación escucha <c>#confirmar</c>). Si trae WhatsApp, quien abra el enlace general sin nombre confirma por ahí.
+    /// </summary>
+    public static string RsvpHref(CanvasEl e)
+    {
+        var d = new string((e.Value ?? "").Where(char.IsDigit).ToArray());
+        if (d.Length == 12 && d.StartsWith("52", StringComparison.Ordinal)) d = d[2..];
+        if (d.Length < 7) return "#confirmar";
+        var lada = new string((e.Lada ?? "52").Where(char.IsDigit).ToArray());
+        return $"#confirmar-{(lada.Length == 0 ? "52" : lada)}{d}";
+    }
     /// <summary>Tipografías de Google Fonts disponibles en el editor: clave → familia.</summary>
     public static readonly IReadOnlyDictionary<string, string> Fonts = new Dictionary<string, string>
     {
@@ -199,7 +212,7 @@ public static partial class CanvasRules
                 e.Type == "image" ? Color(e.Sticker) : null, e.Type == "image" ? Clamp(e.StickerW, 0, 12) : 0,
                 e.Type == "image" ? Clamp(e.ImgZoom, 1, 4) : 1, e.Type == "image" ? Clamp(e.ImgX, 0, 100) : 50, e.Type == "image" ? Clamp(e.ImgY, 0, 100) : 50,
                 e.Type == "image" && e.ImgFit is "contain" or "cover" ? e.ImgFit : null,
-                e.Type is "button" or "icon" && e.Kind is "whatsapp" or "telefono" && !string.IsNullOrWhiteSpace(e.Lada) ? TarjetasPro.Application.Cards.Phones.CleanLada(e.Lada) : null,
+                e.Type is "button" or "icon" && e.Kind is "whatsapp" or "telefono" or "rsvp" && !string.IsNullOrWhiteSpace(e.Lada) ? TarjetasPro.Application.Cards.Phones.CleanLada(e.Lada) : null,
                 new string((e.Gid ?? "").Where(char.IsAsciiLetterOrDigit).Take(12).ToArray()) is { Length: > 0 } gid ? gid : null,
                 e.Overlap && e.Type is "text" or "button",
                 e.Type is "image" or "icon" ? 0 : Clamp(e.Bw, 0, 12), e.Type is "image" or "icon" ? null : Color(e.Bc), e.Type is "shape" or "button" or "text" ? Clamp(e.Blur, 0, 30) : 0,
@@ -395,9 +408,15 @@ public static partial class CanvasRules
                         html.Append($"<div class=\"e\" style=\"{st}background:{Paint(e.Fill ?? "#e2e8f0", e.Fill2)};\"></div>");
                         break;
                     case "button":
-                        var href = e.Kind is { } k && !string.IsNullOrWhiteSpace(e.Value)
+                        var href = e.Kind == "rsvp" ? null : e.Kind is { } k && !string.IsNullOrWhiteSpace(e.Value)
                             ? TemplateRenderer.LinkTarget(k, ButtonData(k, e)) : null;
                         if (href is not null && trackBase is not null) href = $"{trackBase}/{e.Id}";
+                        if (e.Kind == "rsvp")
+                        {
+                            var rl = $"background:{Paint(e.Fill ?? "#0b0f14", e.Fill2)};" + (e.Color is null ? "color:#fff;" : "");
+                            html.Append($"<a class=\"e\" href=\"{Enc(RsvpHref(e))}\" target=\"_top\" style=\"{st}{rl}{font}\">{Enc(e.Text ?? "")}</a>");
+                            break;
+                        }
                         var look = $"background:{Paint(e.Fill ?? "#0b0f14", e.Fill2)};" + (e.Color is null ? "color:#fff;" : "");
                         html.Append(href is null
                             ? $"<div class=\"e\" style=\"{st}{look}{font}display:flex;align-items:center;justify-content:center\">{Enc(e.Text ?? "")}</div>"
