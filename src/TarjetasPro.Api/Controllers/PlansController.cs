@@ -8,7 +8,7 @@ using TarjetasPro.Infrastructure;
 
 namespace TarjetasPro.Api.Controllers;
 
-public record ProductRequest(string? Key, string? Name, string? Description, bool IsActive, int SortOrder, bool ComingSoon = false, bool SellsMonthly = false, int MonthlySavePct = 60);
+public record ProductRequest(string? Key, string? Name, string? Description, bool IsActive, int SortOrder, bool ComingSoon = false, bool SellsMonthly = false, int MonthlySavePct = 60, bool PerEvent = false, int EventGraceDays = ProductSetting.DefaultEventGraceDays);
 public record PlanRequest(string? Product, string? Code, string? Name, string? Tagline, int PriceCents, string[]? Features, bool IsHighlighted, bool IsActive, int SortOrder, int Months = 12);
 
 /// <summary>Planes y precios por producto, administrados desde el panel.</summary>
@@ -39,7 +39,7 @@ public partial class PlansController(AppDbContext db) : ControllerBase
         var list = await db.PlanSettings.AsNoTracking().OrderBy(p => p.Product).ThenBy(p => p.SortOrder).ToListAsync();
         return Ok(new
         {
-            Products = products.Select(p => new { p.Key, p.Name, p.Description, p.IsActive, p.ComingSoon, p.SortOrder, p.SellsMonthly, p.MonthlySavePct, IsSystem = p.Key == Products.Cards, Plans = list.Count(x => x.Product == p.Key) }),
+            Products = products.Select(p => new { p.Key, p.Name, p.Description, p.IsActive, p.ComingSoon, p.SortOrder, p.SellsMonthly, p.MonthlySavePct, p.PerEvent, p.EventGraceDays, IsSystem = p.Key == Products.Cards, Plans = list.Count(x => x.Product == p.Key) }),
             Plans = list.Select(x => Row(x, products.FirstOrDefault(p => p.Key == x.Product), names.GetValueOrDefault(x.Product, x.Product))),
         });
     }
@@ -91,9 +91,15 @@ public partial class PlansController(AppDbContext db) : ControllerBase
         if (r.ComingSoon && p.Key == Products.Cards) return Bad("Tarjetas digitales no puede ir como «Próximamente»: es el producto principal.");
         p.ComingSoon = r.ComingSoon;
         p.SortOrder = r.SortOrder;
-        // Pago por mes: las invitaciones duran hasta su evento, por eso se venden en un solo pago.
-        if (r.SellsMonthly && p.Key == Products.Invitations) return Bad("Las invitaciones se venden en un solo pago.");
+        // Frecuencia de cobro: por evento (un pago que dura hasta después del evento), solo por periodo, o periodo o mes.
+        if (p.Key == Products.Invitations && !r.PerEvent) return Bad("Las invitaciones se cobran por evento: duran hasta su fiesta.");
+        if (r.PerEvent && Products.IsCardLike(p.Key)) return Bad("Este producto no tiene fecha de evento: elige pago anual o anual y mensual.");
+        if (r.PerEvent && r.SellsMonthly) return Bad("Un producto por evento se cobra en un solo pago, no por mes.");
+        if (r.EventGraceDays is < ProductSetting.MinEventGraceDays or > ProductSetting.MaxEventGraceDays)
+            return Bad($"Los días después del evento van de {ProductSetting.MinEventGraceDays} a {ProductSetting.MaxEventGraceDays}.");
         if (r.MonthlySavePct is < 1 or > 95) return Bad("El ahorro del pago anual debe ser de 1 a 95 %.");
+        p.PerEvent = r.PerEvent;
+        p.EventGraceDays = r.EventGraceDays;
         p.SellsMonthly = r.SellsMonthly;
         p.MonthlySavePct = r.MonthlySavePct;
         return null;

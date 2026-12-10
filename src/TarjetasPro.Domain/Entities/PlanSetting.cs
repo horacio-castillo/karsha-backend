@@ -13,7 +13,16 @@ public class ProductSetting
     public bool ComingSoon { get; set; }
     public int SortOrder { get; set; }
 
-    /// <summary>Además del pago normal de cada plan, se puede pagar un solo mes (cobro único, sin cargo automático). Nunca en invitaciones.</summary>
+    /// <summary>Se cobra por evento: un solo pago y queda activo hasta <see cref="EventGraceDays"/> días después del evento
+    /// (o el periodo del plan, si dura más). No se vende por mes. Es el caso de Invitaciones.</summary>
+    public bool PerEvent { get; set; }
+    /// <summary>Días que sigue activo después del evento (para el álbum, las fotos y el agradecimiento). 1–90.</summary>
+    public int EventGraceDays { get; set; } = DefaultEventGraceDays;
+    public const int DefaultEventGraceDays = 7;
+    public const int MinEventGraceDays = 1;
+    public const int MaxEventGraceDays = 90;
+
+    /// <summary>Además del pago normal de cada plan, se puede pagar un solo mes (cobro único, sin cargo automático). Nunca si es por evento.</summary>
     public bool SellsMonthly { get; set; }
     /// <summary>Cuánto se ahorra con el pago normal frente a pagar mes a mes (1–95 %). El precio mensual de cada plan sale de aquí.</summary>
     public int MonthlySavePct { get; set; } = 60;
@@ -25,7 +34,7 @@ public class ProductSetting
     /// redondeado al peso hacia arriba y nunca menos de $40. Ej.: $800 al año con 60 % → $167 al mes.</summary>
     public int? MonthlyCents(int priceCents, int months)
     {
-        if (!SellsMonthly || priceCents <= 0 || Key == Products.Invitations) return null;
+        if (!SellsMonthly || PerEvent || priceCents <= 0) return null;
         var perMonth = priceCents / (double)Math.Max(1, months);
         var raw = perMonth / ((100 - Math.Clamp(MonthlySavePct, 1, 95)) / 100.0);
         return Math.Max(MinMonthlyCents, (int)Math.Ceiling(raw / 100) * 100);

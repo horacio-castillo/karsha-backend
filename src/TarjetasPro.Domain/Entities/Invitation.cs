@@ -53,8 +53,9 @@ public static class InvitationPlans
     public const int GraceDaysAfterEvent = 7;
 
     /// <summary>Fin de vigencia al pagar: lo que se compró, pero nunca antes del evento (más unos días de gracia). Así el enlace no se cierra antes de la fiesta.</summary>
-    public static DateTime CoverEvent(DateTime paidEnd, DateTime? eventDate) =>
-        eventDate is { } e && e.AddDays(GraceDaysAfterEvent) > paidEnd ? e.AddDays(GraceDaysAfterEvent) : paidEnd;
+    /// <param name="graceDays">Días después del evento; los decide el Admin en el producto («Por evento»).</param>
+    public static DateTime CoverEvent(DateTime paidEnd, DateTime? eventDate, int graceDays = GraceDaysAfterEvent) =>
+        eventDate is { } e && e.AddDays(graceDays) > paidEnd ? e.AddDays(graceDays) : paidEnd;
 
     /// <summary>El evento ya pasó (con un día de margen por zonas horarias): ya no se reciben confirmaciones.</summary>
     public static bool EventPassed(DateTime? eventDate, DateTime now) => eventDate is { } e && e.AddDays(1) <= now;

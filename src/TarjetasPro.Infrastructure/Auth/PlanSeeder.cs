@@ -12,7 +12,7 @@ public static class PlanSeeder
         if (!await db.ProductSettings.AnyAsync(x => x.Key == Products.Cards))
             db.ProductSettings.Add(new ProductSetting { Key = Products.Cards, Name = "Tarjetas digitales", Description = "Tarjeta de presentación con enlace y QR", SortOrder = 1 });
         if (!await db.ProductSettings.AnyAsync(x => x.Key == Products.Invitations))
-            db.ProductSettings.Add(new ProductSetting { Key = Products.Invitations, Name = "Invitaciones", Description = "XV años, bodas, bautizos y más", SortOrder = 2 });
+            db.ProductSettings.Add(new ProductSetting { Key = Products.Invitations, Name = "Invitaciones", Description = "XV años, bodas, bautizos y más", SortOrder = 2, PerEvent = true });
         if (!await db.ProductSettings.AnyAsync(x => x.Key == Products.Menu))
             db.ProductSettings.Add(new ProductSetting { Key = Products.Menu, Name = "Menú digital", Description = "Menú de tu restaurante con enlace y QR", SortOrder = 3, SellsMonthly = true });
         if (!await db.ProductSettings.AnyAsync(x => x.Key == Products.Catalog))

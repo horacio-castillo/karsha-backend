@@ -315,7 +315,11 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
         var renewing = currentEnd is { } cur && cur > now && published;
         var end = start.AddMonths(payment.Months);
         // Una invitación no debe cerrarse antes de su evento: si el plan se queda corto, la vigencia llega hasta unos días después de la fiesta.
-        if (inv is not null) end = InvitationPlans.CoverEvent(end, inv.EventDate);
+        if (inv is not null)
+        {
+            var grace = await db.ProductSettings.AsNoTracking().Where(p => p.Key == payment.Product && p.PerEvent).Select(p => (int?)p.EventGraceDays).FirstOrDefaultAsync(ct);
+            end = InvitationPlans.CoverEvent(end, inv.EventDate, grace ?? InvitationPlans.GraceDaysAfterEvent);
+        }
 
         var claimed = await db.Payments.Where(p => p.Id == paymentId && p.Status == PaymentStatus.Pending)
             .ExecuteUpdateAsync(s => s

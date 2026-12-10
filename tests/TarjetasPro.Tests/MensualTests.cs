@@ -38,7 +38,44 @@ public class MensualTests
     public void Sin_interruptor_o_en_invitaciones_no_hay_mensual()
     {
         Assert.Null(new ProductSetting { Key = Products.Menu, SellsMonthly = false }.MonthlyCents(12000, 12));
-        Assert.Null(new ProductSetting { Key = Products.Invitations, SellsMonthly = true }.MonthlyCents(12000, 12));
+        Assert.Null(new ProductSetting { Key = Products.Invitations, SellsMonthly = true, PerEvent = true }.MonthlyCents(12000, 12));
+    }
+
+    [Theory]
+    [InlineData(Products.Invitations, true, 7, true)]
+    [InlineData(Products.Invitations, true, 30, true)]
+    [InlineData(Products.Invitations, false, 7, false)]   // invitaciones siempre por evento
+    [InlineData(Products.Invitations, true, 0, false)]    // días después del evento: 1 a 90
+    [InlineData(Products.Invitations, true, 91, false)]
+    [InlineData(Products.Catalog, true, 7, false)]        // sin fecha de evento no puede ser por evento
+    [InlineData("eventos", true, 15, true)]               // un producto nuevo de eventos sí
+    public async Task El_admin_elige_si_se_cobra_por_evento(string key, bool perEvent, int days, bool ok)
+    {
+        using var f = new Fixture();
+        if (!f.Db.ProductSettings.Any(p => p.Key == key)) { f.Db.ProductSettings.Add(new ProductSetting { Key = key, Name = key, IsActive = true }); f.Db.SaveChanges(); }
+        var res = await new PlansController(f.Db).UpdateProduct(key, new ProductRequest(key, "Producto " + key, "", true, 1, PerEvent: perEvent, EventGraceDays: days));
+        Assert.Equal(ok, res is not BadRequestObjectResult);
+        f.Db.ChangeTracker.Clear();
+        var saved = f.Db.ProductSettings.AsNoTracking().First(p => p.Key == key);
+        if (ok) { Assert.Equal(perEvent, saved.PerEvent); Assert.Equal(days, saved.EventGraceDays); }
+    }
+
+    [Fact]
+    public async Task Por_evento_no_se_vende_por_mes()
+    {
+        using var f = new Fixture();
+        if (!f.Db.ProductSettings.Any(p => p.Key == Products.Invitations)) { f.Db.ProductSettings.Add(new ProductSetting { Key = Products.Invitations, Name = "Invitaciones", IsActive = true }); f.Db.SaveChanges(); }
+        var res = await new PlansController(f.Db).UpdateProduct(Products.Invitations, new ProductRequest(Products.Invitations, "Invitaciones", "", true, 2, SellsMonthly: true, PerEvent: true));
+        Assert.IsType<BadRequestObjectResult>(res);
+    }
+
+    [Theory]
+    [InlineData(7, 2027, 3, 13)]    // evento 6 mar 2027 + 7 días; el plan acaba antes (1 ene 2027)
+    [InlineData(30, 2027, 4, 5)]    // con 30 días el Admin le da más tiempo al álbum
+    public void La_vigencia_cubre_el_evento_y_los_dias_que_elige_el_admin(int days, int y, int m, int d)
+    {
+        var end = InvitationPlans.CoverEvent(new DateTime(2027, 1, 1), new DateTime(2027, 3, 6), days);
+        Assert.Equal(new DateTime(y, m, d), end);
     }
 
     [Fact]

@@ -1016,6 +1016,9 @@ namespace TarjetasPro.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<int>("EventGraceDays")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -1031,6 +1034,9 @@ namespace TarjetasPro.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
+
+                    b.Property<bool>("PerEvent")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("SellsMonthly")
                         .HasColumnType("bit");
