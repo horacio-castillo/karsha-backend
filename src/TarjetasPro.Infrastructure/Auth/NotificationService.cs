@@ -168,7 +168,7 @@ public class NotificationService(AppDbContext db, IEmailSender email, IConfigura
             var stage = left <= 1 ? 1 : 7;
             if (i.ExpiryNoticeFor == i.ExpiresAt && i.ExpiryNoticeDays <= stage) continue;
             await SendAsync(i.UserId, n => EmailCatalog.ExpiringSoon(n, i.Title, i.ExpiresAt!.Value, left, EditUrl(Products.Invitations, i.Id, false), Products.Invitations),
-                $"Tu invitación vence {(left <= 1 ? "mañana" : $"en {left} días")} · KARSHA");
+                $"Tu invitación se cierra {(left <= 1 ? "mañana" : $"en {left} días")} · KARSHA");
             i.ExpiryNoticeFor = i.ExpiresAt;
             i.ExpiryNoticeDays = stage;
         }
@@ -180,7 +180,7 @@ public class NotificationService(AppDbContext db, IEmailSender email, IConfigura
         {
             // Igual que con las tarjetas: solo se avisa de las recién vencidas.
             if (i.ExpiresAt >= now.AddDays(-3))
-                await SendAsync(i.UserId, n => EmailCatalog.Expired(n, i.Title, EditUrl(Products.Invitations, i.Id, false), Products.Invitations), "Tu invitación venció · KARSHA");
+                await SendAsync(i.UserId, n => EmailCatalog.Expired(n, i.Title, EditUrl(Products.Invitations, i.Id, false), Products.Invitations), "Tu invitación se cerró · KARSHA");
             i.ExpiredNoticeFor = i.ExpiresAt;
         }
         if (closed.Count > 0) await db.SaveChangesAsync(ct);

@@ -43,7 +43,7 @@ public class InvitacionAvisosTests
         await notify.ExpiryNoticesAsync();
         await notify.ExpiryNoticesAsync();
         var s = Assert.Single(mail.Subjects);
-        Assert.Contains("invitación vence en", s);
+        Assert.Contains("invitación se cierra en", s);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class InvitacionAvisosTests
         await notify.ExpiryNoticesAsync();
         await notify.ExpiryNoticesAsync();
         var s = Assert.Single(mail.Subjects);
-        Assert.Contains("invitación venció", s);
+        Assert.Contains("invitación se cerró", s);
     }
 
     [Fact]
