@@ -27,6 +27,11 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
     public IActionResult Fields() =>
         Ok(CardFields.All.Select(f => new { f.Key, f.Label, Type = f.Type.ToString() }));
 
+    /// <summary>Ejemplo de cada profesión (negocio, frase y servicios): vista previa del editor y servicios sugeridos.</summary>
+    [HttpGet("samples")]
+    [AllowAnonymous]
+    public IActionResult Samples() => Ok(ProfessionSamples.All.ToDictionary(kv => kv.Key, kv => kv.Value));
+
     /// <summary>Piezas de arte (arriba, abajo, mascota) de cada pack, para armar una plantilla propia.</summary>
     [HttpGet("art")]
     public IActionResult Art() => Ok(ArtCatalog.Packs(env, $"{Request.Scheme}://{Request.Host}").ToList());
@@ -71,7 +76,17 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
 
     /// <summary>Datos de ejemplo con el puesto de la plantilla: la de Dentista dice «Dentista», no «Diseñadora UX».</summary>
     private static IReadOnlyDictionary<string, string> SampleFor(TarjetasPro.Domain.Entities.Template t) =>
-        string.IsNullOrWhiteSpace(t.Profession) ? CardFields.Sample : new Dictionary<string, string>(CardFields.Sample) { ["puesto"] = t.Profession.Split('/')[0].Trim() };
+        SampleFor(t.Profession, t.Category);
+
+    /// <summary>Ejemplo genérico más el de la profesión (nombre, negocio, frase y servicios del oficio).</summary>
+    internal static IReadOnlyDictionary<string, string> SampleFor(string? profession, string? category)
+    {
+        if (string.IsNullOrWhiteSpace(profession)) return CardFields.Sample;
+        var d = new Dictionary<string, string>(CardFields.Sample) { ["puesto"] = profession.Split('/')[0].Trim() };
+        if (ProfessionSamples.Fields(profession, category) is { } extra)
+            foreach (var (k, v) in extra) d[k] = v;
+        return d;
+    }
 
     /// <summary>Vista previa de una plantilla guardada con datos de ejemplo.</summary>
     [HttpGet("{id:guid}/preview")]
