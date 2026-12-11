@@ -61,7 +61,7 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
             return Ok(result);
         }
         var fields = card.Template!.FieldKeys.Split(',', StringSplitOptions.RemoveEmptyEntries);
-        var theme = card.Plan >= CardPlan.Media ? ThemeRules.Sanitize(JsonSerializer.Deserialize<CardTheme>(card.ThemeJson), fields, card.Plan >= CardPlan.Pro) : null;
+        var theme = card.Plan >= CardPlan.Media ? ThemeRules.Sanitize(JsonSerializer.Deserialize<CardTheme>(card.ThemeJson), fields, card.Plan >= CardPlan.Pro) : ThemeRules.HiddenOnly(JsonSerializer.Deserialize<CardTheme>(card.ThemeJson), fields);
         var extras = new TemplateRenderer.Extras(
             theme,
             card.Plan >= CardPlan.Pro ? JsonSerializer.Deserialize<string[]>(card.GalleryJson) : null,

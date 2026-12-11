@@ -141,6 +141,14 @@ public static partial class ThemeRules
         return s >= 0.3 && l is >= 0.15 and <= 0.88;
     }
 
+    /// <summary>Plan Sencilla: solo se respeta qué secciones oculta (es como dejarlas vacías, no es diseño). Null si no oculta nada.</summary>
+    public static CardTheme? HiddenOnly(CardTheme? t, IEnumerable<string> templateFields)
+    {
+        var fields = templateFields.ToHashSet();
+        var hidden = t?.Hidden?.Where(fields.Contains).Distinct().ToArray();
+        return hidden is { Length: > 0 } ? new CardTheme(Hidden: hidden) : null;
+    }
+
     /// <summary>Descarta cualquier valor inválido y los campos ocultos que la plantilla no usa.</summary>
     public static CardTheme Sanitize(CardTheme? t, IEnumerable<string> templateFields, bool pro = false)
     {

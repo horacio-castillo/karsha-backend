@@ -336,7 +336,7 @@ public class CardsController(AppDbContext db, IConfiguration config, IOptions<Pa
         card.CanvasJson = card.Plan == CardPlan.ProMax && r.Canvas is not null
             ? JsonSerializer.Serialize(CanvasRules.Sanitize(r.Canvas), CanvasRules.Json)
             : card.Plan == CardPlan.ProMax ? card.CanvasJson : null;
-        var theme = card.Plan >= CardPlan.Media ? ThemeRules.Sanitize(r.Theme, allowed, card.Plan >= CardPlan.Pro) : new CardTheme();
+        var theme = card.Plan >= CardPlan.Media ? ThemeRules.Sanitize(r.Theme, allowed, card.Plan >= CardPlan.Pro) : ThemeRules.HiddenOnly(r.Theme, allowed) ?? new CardTheme();
         card.ThemeJson = JsonSerializer.Serialize(theme);
         if (card.Plan >= CardPlan.Pro)
         {
@@ -369,7 +369,7 @@ public class CardsController(AppDbContext db, IConfiguration config, IOptions<Pa
     {
         var fields = t.FieldKeys.Split(',', StringSplitOptions.RemoveEmptyEntries);
         return new TemplateRenderer.Extras(
-            plan >= CardPlan.Media ? ThemeRules.Sanitize(theme, fields, plan >= CardPlan.Pro) : null,
+            plan >= CardPlan.Media ? ThemeRules.Sanitize(theme, fields, plan >= CardPlan.Pro) : ThemeRules.HiddenOnly(theme, fields),
             plan >= CardPlan.Pro ? CleanGallery(gallery) : null,
             plan >= CardPlan.Pro ? CleanVideo(video) : null,
             Art: art, Detail: plan >= CardPlan.Pro);
