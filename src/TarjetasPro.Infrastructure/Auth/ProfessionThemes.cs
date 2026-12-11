@@ -6,7 +6,7 @@ namespace TarjetasPro.Infrastructure.Auth;
 /// Plantillas por profesión: cada tema define paleta, tipografía y tono (formal, cálido o festivo)
 /// sobre un mismo diseño base. Agregar una profesión = agregar una línea a <see cref="All"/>.
 /// </summary>
-public static class ProfessionThemes
+public static partial class ProfessionThemes
 {
     public enum Tone { Formal, Warm, Festive }
 
@@ -289,7 +289,9 @@ public static class ProfessionThemes
 
     /// <summary>Quita el sufijo del diseño (-pildoras, -lineas, -burbujas, -perfil) para hallar la profesión base.</summary>
     public static string BaseCode(string code) =>
-        Layouts.Select(l => "-" + l.Key).FirstOrDefault(sfx => code.EndsWith(sfx, StringComparison.Ordinal)) is { } sfx ? code[..^sfx.Length] : code;
+        // Un código de profesión que ya termina como un diseño (taqueria-sabor) se queda tal cual.
+        Themes.Any(t => t.Code == code) ? code :
+        AllLayouts.Select(l => "-" + l.Key).FirstOrDefault(sfx => code.EndsWith(sfx, StringComparison.Ordinal)) is { } sfx ? code[..^sfx.Length] : code;
 
     /// <summary>Cada servicio de la lista lleva el icono de la profesión (los cuatro primeros, en ciclo).</summary>
     private static string ServiceBullets(string code)
@@ -309,12 +311,16 @@ public static class ProfessionThemes
     };
 
     public static IEnumerable<Template> All() =>
-        Themes.Select(t => Build(t, null)).Concat(Themes.SelectMany(t => Layouts.Select(l => Build(t, l))));
+        Themes.Select(t => Build(t, null)).Concat(Themes.SelectMany(t => AllLayouts.Select(l => Build(t, l))));
+
+    /// <summary>Diseños de siempre más los seis del Kit (se juntan al usarse: los campos de cada archivo se inicializan aparte).</summary>
+    private static Layout[] AllLayouts => [.. Layouts, .. KitLayouts];
 
     private static Template Build(Theme t, Layout? layout)
     {
-        var html = layout is null ? Html.Replace("[[tone]]", t.Tone.ToString().ToLowerInvariant()) : layout.Html;
-        var css = (layout is null ? BaseCss + ToneCss[t.Tone] : LayoutBaseCss + layout.Css) + ServiceBullets(t.Code);
+        var html = layout is null ? Html.Replace("[[tone]]", t.Tone.ToString().ToLowerInvariant()) : layout.Kit ? KitHtml(layout.Html, t) : layout.Html;
+        // El Kit no lleva emojis en los servicios: cada diseño dibuja su propia viñeta.
+        var css = (layout is null ? BaseCss + ToneCss[t.Tone] : LayoutBaseCss + layout.Css) + (layout?.Kit == true ? "" : ServiceBullets(t.Code));
         foreach (var (key, value) in new Dictionary<string, string>
         {
             ["bg"] = t.Bg, ["surface"] = t.Surface, ["text"] = t.Text, ["muted"] = t.Muted,
@@ -324,7 +330,7 @@ public static class ProfessionThemes
         })
             css = css.Replace($"[[{key}]]", value);
 
-        css = $"@import url('https://fonts.googleapis.com/css2?family={t.FontQuery}&display=swap');\n{css}";
+        css = $"@import url('https://fonts.googleapis.com/css2?family={t.FontQuery}{(layout?.ExtraFont is { } xf ? "&family=" + xf : "")}&display=swap');\n{css}";
         if (!t.HeadFont.Contains("Serif") && t.HeadFont is not ("Merriweather" or "Playfair Display" or "Lora"))
             css = css.Replace($"'{t.HeadFont}',Georgia,serif", $"'{t.HeadFont}',system-ui,sans-serif");
         // Las letras cursivas (Pacifico) bajan mucho la «p» y la «g»: con interlineado corto pisan el puesto.
@@ -394,7 +400,7 @@ public static class ProfessionThemes
         """;
 
 
-    private record Layout(string Key, string Label, string Html, string Css);
+    private record Layout(string Key, string Label, string Html, string Css, bool Kit = false, string? ExtraFont = null);
 
     /// <summary>Diseños reutilizables: cada profesión los combina con su paleta y tipografía (Pediatra · Píldoras, etc.).</summary>
     private static readonly Layout[] Layouts =
@@ -402,9 +408,7 @@ public static class ProfessionThemes
         new("pildoras", "Píldoras", PillsHtml, PillsCss),
         new("lineas", "Líneas", LinesHtml, LinesCss),
         new("burbujas", "Burbujas", BubblesHtml, BubblesCss),
-        new("perfil", "Perfil", ProfileHtml, ProfileCss),
-        new("gala", "Gala", EditorialHtml, EditorialCss),
-        new("audaz", "Audaz", BoldHtml, BoldCss),
+        new("perfil", "Perfil clásico", ProfileHtml, ProfileCss),
     ];
 
     // Iconos de línea (sin emojis). WhatsApp, Instagram y Facebook los pone el renderizador en a.btn::before.
@@ -416,102 +420,6 @@ public static class ProfessionThemes
     private const string IcPin = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z\"/><circle cx=\"12\" cy=\"9\" r=\"2.5\"/></svg>";
     private const string IcClock = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/></svg>";
 
-    /// <summary>Botones con icono arriba y texto abajo (cuadrícula de 3), para Editorial y Audaz.</summary>
-    private const string Tiles =
-        "{{#telefono}}<a class=\"btn tile\" href=\"tel:{{telefono}}\">" + IcPhone + "<span>Llamar</span></a>{{/telefono}}\n" +
-        "{{#email}}<a class=\"btn tile\" href=\"mailto:{{email}}\">" + IcMail + "<span>Correo</span></a>{{/email}}\n" +
-        "{{#whatsapp2}}<a class=\"btn tile\" href=\"https://wa.me/{{whatsapp2}}\"><span>WhatsApp 2</span></a>{{/whatsapp2}}\n" +
-        "{{#instagram}}<a class=\"btn tile\" href=\"{{instagram}}\"><span>Instagram</span></a>{{/instagram}}\n" +
-        "{{#facebook}}<a class=\"btn tile\" href=\"{{facebook}}\"><span>Facebook</span></a>{{/facebook}}\n" +
-        "{{#web}}<a class=\"btn tile\" href=\"{{web}}\">" + IcWeb + "<span>Sitio web</span></a>{{/web}}\n" +
-        "{{#tiktok}}<a class=\"btn tile\" href=\"{{tiktok}}\">" + IcTikTok + "<span>TikTok</span></a>{{/tiktok}}\n" +
-        "{{#linkedin}}<a class=\"btn tile\" href=\"{{linkedin}}\">" + IcIn + "<span>LinkedIn</span></a>{{/linkedin}}\n";
-
-    private const string RichTail =
-        "{{#has_servicios}}<section class=\"svc\"><h2>Servicios</h2><ul>{{#servicios}}<li>{{.}}</li>{{/servicios}}</ul></section>{{/has_servicios}}\n" +
-        "{{#ubicacion}}<section class=\"loc\"><h2>Ubicación</h2><p class=\"irow\">" + IcPin + "<span>{{ubicacion}}</span></p>{{#mapa}}<p><a class=\"maplink\" href=\"{{mapa}}\">Cómo llegar</a></p>{{/mapa}}</section>{{/ubicacion}}\n" +
-        "{{#horarios}}<section class=\"hrs\"><h2>Horarios</h2><p class=\"irow\">" + IcClock + "<span>{{horarios}}</span></p></section>{{/horarios}}\n";
-
-    /// <summary>Editorial: banda de color arriba con adorno, foto que se monta en el borde y nombre grande con serifa.</summary>
-    private const string EditorialHtml =
-        "<div class=\"page edi\">\n<header>\n<div class=\"band\"><i class=\"orn\"></i>{{#empresa}}<p class=\"kick\">{{empresa}}</p>{{/empresa}}</div>\n" +
-        "{{#foto}}<img class=\"avatar\" src=\"{{foto}}\" alt=\"{{nombre}}\">{{/foto}}\n{{#logo}}<img class=\"logo\" src=\"{{logo}}\" alt=\"{{nombre}}\">{{/logo}}\n" +
-        "<h1>{{nombre}}</h1>\n{{#puesto}}<p class=\"role\">{{puesto}}</p>{{/puesto}}\n{{#eslogan}}<p class=\"slogan\">{{eslogan}}</p>{{/eslogan}}\n</header>\n" +
-        "{{#descripcion}}<p class=\"bio\">{{descripcion}}</p>{{/descripcion}}\n" +
-        "{{#whatsapp}}<a class=\"cta btn\" href=\"https://wa.me/{{whatsapp}}\">Escríbeme por WhatsApp</a>{{/whatsapp}}\n" +
-        "<nav class=\"tiles\">\n" + Tiles + "</nav>\n" + RichTail + "</div>";
-
-    private const string EditorialCss = """
-        .edi{padding-top:0}
-        .edi header{text-align:left}
-        .edi .band{position:relative;margin:0 -20px;height:150px;background:linear-gradient(160deg,[[primary]],color-mix(in srgb,[[primary]] 70%,#000));overflow:hidden}
-        .edi .band::after{content:"";position:absolute;inset:auto 0 0 0;height:50px;background:linear-gradient(transparent,rgba(0,0,0,.18))}
-        .edi .orn{position:absolute;right:18px;top:18px;width:64px;height:64px;border:1px solid color-mix(in srgb,[[accent]] 70%,transparent);border-radius:50%}
-        .edi .orn::after{content:"";position:absolute;inset:8px;border:1px solid color-mix(in srgb,[[accent]] 45%,transparent);border-radius:50%}
-        .edi .kick{position:absolute;left:20px;top:22px;margin:0;color:color-mix(in srgb,[[accent]] 70%,#fff);font:600 .72rem/1 [[body]];letter-spacing:.22em;text-transform:uppercase}
-        .edi .avatar,.edi .logo{position:relative;z-index:2;display:block;margin:-48px 0 0;width:104px;height:104px;border-radius:50%;object-fit:cover;border:4px solid [[bg]];box-shadow:0 8px 20px rgba(0,0,0,.14);background:[[surface]]}
-        .edi .logo{object-fit:contain;padding:10px}
-        .edi .avatar+.logo{display:none}
-        .edi h1{margin:16px 0 4px;font-size:2.15rem;line-height:1.08;color:[[text]]}
-        .edi header:not(:has(.avatar,.logo)) h1{margin-top:22px}
-        .edi .role{color:[[accent]];font-weight:700;letter-spacing:.04em}
-        .edi .slogan{font-style:italic}
-        .edi .bio{border-left:3px solid [[accent]];padding-left:12px}
-        .edi .cta{display:flex;align-items:center;justify-content:center;gap:8px;padding:15px;margin:18px 0 10px;border-radius:14px;background:#1e9e54;color:#fff;text-decoration:none;font-weight:700;font-size:1.02rem;box-shadow:0 8px 18px rgba(30,158,84,.28)}
-        .edi .cta::before{margin-right:0!important}
-        .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0 4px}
-        a.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:74px;padding:10px 4px;border-radius:14px;background:[[primary]];color:#fff;text-decoration:none;font-weight:600;font-size:.74rem;text-align:center}
-        a.tile.btn::before{margin:0!important;width:1.45em!important;height:1.45em!important;font-size:1rem}
-        .ic{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-        .edi section{margin:16px 0;padding:14px 16px;border-radius:16px;background:[[surface]];box-shadow:0 1px 0 color-mix(in srgb,[[text]] 8%,transparent)}
-        .edi h2{margin:0 0 8px;font-size:1.05rem;color:[[text]]}
-        .edi h2::after{content:"";display:block;width:28px;height:2px;margin-top:6px;background:[[accent]]}
-        .edi .svc ul{display:flex;flex-wrap:wrap;gap:6px}
-        .edi .svc li{padding:6px 11px;border-radius:999px;background:color-mix(in srgb,[[accent]] 16%,[[surface]]);font-size:.82rem}
-        .edi .svc li::before{content:none!important}
-        .irow{display:flex;gap:10px;align-items:flex-start}.irow .ic{color:[[accent]];margin-top:1px}
-        .maplink{display:inline-block;margin-top:4px;padding:7px 14px;border-radius:999px;border:1.5px solid [[primary]];color:[[primary]]!important;text-decoration:none;font-size:.85rem}
-        """;
-
-    /// <summary>Audaz: fondo oscuro, nombre enorme en mayúsculas con franja de color y botones en bloque.</summary>
-    private const string BoldHtml =
-        "<div class=\"page bld\">\n<header>\n<i class=\"stripe\"></i>\n" +
-        "{{#foto}}<img class=\"avatar\" src=\"{{foto}}\" alt=\"{{nombre}}\">{{/foto}}\n{{#logo}}<img class=\"logo\" src=\"{{logo}}\" alt=\"{{nombre}}\">{{/logo}}\n" +
-        "{{#puesto}}<p class=\"role\">{{puesto}}</p>{{/puesto}}\n<h1>{{nombre}}</h1>\n{{#empresa}}<p class=\"company\">{{empresa}}</p>{{/empresa}}\n{{#eslogan}}<p class=\"slogan\">{{eslogan}}</p>{{/eslogan}}\n</header>\n" +
-        "{{#descripcion}}<p class=\"bio\">{{descripcion}}</p>{{/descripcion}}\n" +
-        "{{#whatsapp}}<a class=\"cta btn\" href=\"https://wa.me/{{whatsapp}}\">WhatsApp</a>{{/whatsapp}}\n" +
-        "<nav class=\"tiles\">\n" + Tiles + "</nav>\n" + RichTail + "</div>";
-
-    private const string BoldCss = """
-        body{background:color-mix(in srgb,[[text]] 92%,#000)}
-        .bld{color:#f4f4f5;background:color-mix(in srgb,[[text]] 92%,#000)}
-        .bld header{position:relative;padding:18px 0 22px}
-        .bld .stripe{position:absolute;left:-20px;right:-20px;top:-28px;height:118px;background:[[primary]];transform:skewY(-6deg);transform-origin:left;z-index:-1}
-        .bld .avatar,.bld .logo{display:block;width:96px;height:96px;border-radius:18px;object-fit:cover;border:3px solid #fff;margin:6px 0 14px;box-shadow:0 10px 24px rgba(0,0,0,.35)}
-        .bld .logo{object-fit:contain;background:#fff;padding:8px}
-        .bld .avatar+.logo{display:none}
-        .bld .role{display:inline-block;margin:0 0 8px;padding:4px 10px;background:[[accent]];color:#111;font:800 .72rem/1.2 [[body]];letter-spacing:.14em;text-transform:uppercase}
-        .bld h1{margin:0;font-size:2.6rem;line-height:.98;text-transform:uppercase;letter-spacing:.01em;color:#fff}
-        .bld .company{margin-top:8px;color:#d4d4d8;font-weight:600}
-        .bld .slogan{color:#a1a1aa}
-        .bld .bio{color:#d4d4d8}
-        .bld .cta{display:flex;align-items:center;justify-content:center;gap:8px;padding:16px;margin:16px 0 10px;background:#1e9e54;color:#fff;text-decoration:none;font-weight:800;font-size:1.05rem;letter-spacing:.06em;text-transform:uppercase;border-radius:6px}
-        .bld .cta::before{margin-right:0!important}
-        .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 4px}
-        a.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:72px;padding:10px 4px;border-radius:6px;background:color-mix(in srgb,#fff 8%,transparent);border:1px solid color-mix(in srgb,#fff 14%,transparent);color:#fff;text-decoration:none;font-weight:700;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;text-align:center}
-        a.tile.btn::before{margin:0!important;width:1.45em!important;height:1.45em!important;font-size:1rem;background:[[accent]]!important}
-        a.tile .ic{color:[[accent]]}
-        .ic{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-        .bld section{margin:18px 0;padding:0 0 0 14px;border-left:3px solid [[primary]]}
-        .bld h2{margin:0 0 8px;font-size:.78rem;letter-spacing:.2em;text-transform:uppercase;color:[[accent]]}
-        .bld section p{color:#e4e4e7}
-        .bld section a{color:#fff}
-        .bld .svc ul{display:grid;gap:6px;counter-reset:s}
-        .bld .svc li{counter-increment:s;font-weight:600;color:#f4f4f5}
-        .bld .svc li::before{content:counter(s,decimal-leading-zero)!important;font:800 .8rem/1 [[body]];color:[[primary]];width:1.8em}
-        .irow{display:flex;gap:10px;align-items:flex-start}.irow .ic{color:[[accent]];margin-top:1px}
-        .maplink{display:inline-block;margin-top:4px;padding:7px 14px;border-radius:6px;background:[[primary]];color:#fff!important;text-decoration:none;font-size:.85rem}
-        """;
 
     private const string Head = """
         <header>

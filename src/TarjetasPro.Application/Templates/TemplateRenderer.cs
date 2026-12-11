@@ -144,7 +144,7 @@ public static partial class TemplateRenderer
             .Where(k => !CardFields.ByKey.ContainsKey(k)).Distinct().ToArray();
 
     /// <summary>Funciones por plan: tema (Media), galería/video y rastreo de clics (Pro).</summary>
-    public record Extras(CardTheme? Theme = null, string[]? Gallery = null, string? VideoUrl = null, string? TrackBase = null, ArtPack? Art = null, bool Embed = false, bool Detail = false);
+    public record Extras(CardTheme? Theme = null, string[]? Gallery = null, string? VideoUrl = null, string? TrackBase = null, ArtPack? Art = null, bool Embed = false, bool Detail = false, string? VCard = null);
 
     /// <summary>Ilustraciones de la profesión (URLs ya resueltas por el servidor): fondo, esquina superior, inferior y mascota.</summary>
     public record ArtPack(string? Bg = null, string? Top = null, string? Bottom = null, string? Mascot = null)
@@ -154,6 +154,11 @@ public static partial class TemplateRenderer
 
     /// <summary>Marcador de las plantillas para sus imágenes fijas: se cambia por {assetBase}/gfx al renderizar.</summary>
     public const string GfxToken = "[[gfx]]";
+
+    /// <summary>Marcador del botón «Guardar contacto» en las plantillas: se cambia por el enlace al vCard (o «#» en vistas previas).</summary>
+    public const string VCardMarker = "<!--vcard-->";
+
+    private const string VCardIcon = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"9\" cy=\"8\" r=\"4\"/><path d=\"M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6\"/></svg>";
 
     public static string Render(string html, string css, IReadOnlyDictionary<string, string>? data,
         string assetBase = "", bool watermark = false, Extras? extras = null)
@@ -193,6 +198,8 @@ public static partial class TemplateRenderer
         body = VarRx().Replace(body, m =>
             clean.TryGetValue(m.Groups[1].Value, out var v) ? v : "");
         body = ItemRx().Replace(body, "");
+        if (body.Contains(VCardMarker, StringComparison.Ordinal))
+            body = body.Replace(VCardMarker, $"<a class=\"save\" href=\"{Enc(extras?.VCard ?? "#")}\" download>{VCardIcon}<span>Guardar contacto</span></a>");
 
         if (extras?.TrackBase is { } track) body = TrackLinks(body, clean, track);
         // El botón «Enviar pedido» del catálogo va a WhatsApp: misma pestaña, para poder regresar.
