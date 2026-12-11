@@ -1,3 +1,4 @@
+using TarjetasPro.Infrastructure.Auth;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
@@ -151,8 +152,9 @@ public class CardsController(AppDbContext db, IConfiguration config, IOptions<Pa
         if (t is null) return NotFound(new { errors = new[] { "Plantilla no disponible." } });
         var plan = Enum.TryParse<CardPlan>(r.Plan, true, out var pl) ? pl : CardPlan.Sencilla;
         var extras = BuildExtras(plan, t, r.Theme, r.Gallery, r.VideoUrl, null);
-        extras = extras! with { Art = ArtCatalog.Compose(env, t.Code, extras.Theme, AssetBase), Embed = true };
-        return Ok(new { html = TemplateRenderer.Render(t.Html, t.Css, r.Data, AssetBase, watermark: true, extras) });
+        extras = extras! with { Art = ArtCatalog.Compose(env, ProfessionThemes.ArtCode(t.Code, extras.Theme), extras.Theme, AssetBase), Embed = true };
+        var (html, css) = ProfessionThemes.Compose(t, extras.Theme);
+        return Ok(new { html = TemplateRenderer.Render(html, css, r.Data, AssetBase, watermark: true, extras) });
     }
 
     [HttpPost]

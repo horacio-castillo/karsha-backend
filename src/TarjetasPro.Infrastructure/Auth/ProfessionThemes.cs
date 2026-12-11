@@ -316,9 +316,9 @@ public static partial class ProfessionThemes
     /// <summary>Diseños de siempre más los seis del Kit (se juntan al usarse: los campos de cada archivo se inicializan aparte).</summary>
     private static Layout[] AllLayouts => [.. Layouts, .. KitLayouts];
 
-    private static Template Build(Theme t, Layout? layout)
+    private static Template Build(Theme t, Layout? layout, string? scene = null)
     {
-        var html = layout is null ? Html.Replace("[[tone]]", t.Tone.ToString().ToLowerInvariant()) : layout.Kit ? KitHtml(layout.Html, t) : layout.Html;
+        var html = layout is null ? Html.Replace("[[tone]]", t.Tone.ToString().ToLowerInvariant()) : layout.Kit ? KitHtml(layout.Html, t, scene) : layout.Html;
         // El Kit no lleva emojis en los servicios: cada diseño dibuja su propia viñeta.
         var css = (layout is null ? BaseCss + ToneCss[t.Tone] : LayoutBaseCss + layout.Css) + (layout?.Kit == true ? "" : ServiceBullets(t.Code));
         foreach (var (key, value) in new Dictionary<string, string>

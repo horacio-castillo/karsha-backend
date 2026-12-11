@@ -100,6 +100,17 @@ public static class ExecutiveTemplates
         };
     });
 
+    /// <summary>Las cinco familias sin paleta: los colores van en variables (--k-*); la letra es parte del diseño.</summary>
+    internal static IEnumerable<(string Key, string Label, string Blurb, string Fonts, string Html, string Css)> DesignParts() =>
+        Families.Select(f =>
+        {
+            var serif = f.Key == "atelier" ? "system-ui,sans-serif" : "Georgia,serif";
+            var css = f.Css.Replace("[[bg]]", "var(--k-bg)").Replace("[[surface]]", "var(--k-surface)").Replace("[[text]]", "var(--k-text)")
+                .Replace("[[muted]]", "var(--k-muted)").Replace("[[primary]]", "var(--k-primary)").Replace("[[accent]]", "var(--k-accent)")
+                .Replace("[[head]]", $"'{f.Head}',{serif}").Replace("[[body]]", $"'{f.Body}',system-ui,sans-serif");
+            return (f.Key, f.Label, f.Blurb, f.Fonts, f.Html.Replace("[[cta]]", Cta).Replace("[[rows]]", Rows).Replace("[[tail]]", Tail), css);
+        });
+
     // ── Piezas compartidas ────────────────────────────────────────────────────────────────────────
 
     private const string Cta =

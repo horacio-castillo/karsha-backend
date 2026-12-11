@@ -9,7 +9,8 @@ public record CardTheme(string? Accent = null, string? Accent2 = null, string? T
     string? Decor = null, string? Buttons = null, string? Photo = null,
     string[]? Order = null, string? ButtonsLayout = null, string? GalleryLayout = null, int? DecorCount = null,
     Sticker[]? Stickers = null, bool? HideIcons = null, string? TextAlign = null, int? ArtHue = null,
-    string? ArtTop = null, string? ArtBottom = null, string? ArtMascot = null, int? BgLight = null);
+    string? ArtTop = null, string? ArtBottom = null, string? ArtMascot = null, int? BgLight = null,
+    string? Palette = null, string? Giro = null, string? Scene = null);
 
 /// <summary>Icono colocado por el cliente: X en % del ancho de la tarjeta, Y en px desde arriba, tamaño en px, giro en grados.</summary>
 /// <remarks>Img: logo propio subido por el cliente (/uploads/…); si existe se dibuja en vez del emoji y S es su ancho en px.</remarks>
@@ -141,13 +142,28 @@ public static partial class ThemeRules
         return s >= 0.3 && l is >= 0.15 and <= 0.88;
     }
 
-    /// <summary>Plan Sencilla: solo se respeta qué secciones oculta (es como dejarlas vacías, no es diseño). Null si no oculta nada.</summary>
+    /// <summary>
+    /// Plan Sencilla: secciones ocultas (es como dejarlas vacías), paleta, giro y foto de ejemplo (vienen incluidos).
+    /// Todo lo demás del tema es diseño de pago y se descarta. Null si no queda nada.
+    /// </summary>
     public static CardTheme? HiddenOnly(CardTheme? t, IEnumerable<string> templateFields)
     {
         var fields = templateFields.ToHashSet();
         var hidden = t?.Hidden?.Where(fields.Contains).Distinct().ToArray();
-        return hidden is { Length: > 0 } ? new CardTheme(Hidden: hidden) : null;
+        var basic = new CardTheme(Hidden: hidden is { Length: > 0 } ? hidden : null,
+            Palette: Code(t?.Palette), Giro: Code(t?.Giro), Scene: CleanScene(t?.Scene));
+        return basic == new CardTheme() ? null : basic;
     }
+
+    /// <summary>Código de catálogo (paleta o giro): minúsculas, dígitos y guiones. El catálogo ignora los que no existan.</summary>
+    public static string? Code(string? v) =>
+        v is { Length: > 0 and <= 40 } && v.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-') ? v : null;
+
+    /// <summary>Foto de ejemplo de la galería (wwwroot/gfx): «giros/plomero-a.jpg» o «comida/tacos-plato.jpg».</summary>
+    public static string? CleanScene(string? v) => v is not null && SceneRx().IsMatch(v) ? v : null;
+
+    [GeneratedRegex("^(giros|comida)/[a-z0-9-]{1,40}\\.jpg$")]
+    private static partial Regex SceneRx();
 
     /// <summary>Descarta cualquier valor inválido y los campos ocultos que la plantilla no usa.</summary>
     public static CardTheme Sanitize(CardTheme? t, IEnumerable<string> templateFields, bool pro = false)
@@ -175,6 +191,7 @@ public static partial class ThemeRules
             t.TextAlign is not null && TextAligns.ContainsKey(t.TextAlign) ? t.TextAlign : null,
             t.ArtHue is { } hue && hue != 0 ? Math.Clamp(hue, 0, 360) : null,
             CleanArt(t.ArtTop), CleanArt(t.ArtBottom), CleanArt(t.ArtMascot),
-            bgImage is not null && t.BgLight is { } bl && bl > 0 ? Math.Clamp(bl, 1, 85) : null);
+            bgImage is not null && t.BgLight is { } bl && bl > 0 ? Math.Clamp(bl, 1, 85) : null,
+            Code(t.Palette), Code(t.Giro), CleanScene(t.Scene));
     }
 }

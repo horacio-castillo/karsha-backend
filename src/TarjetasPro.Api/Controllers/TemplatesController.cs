@@ -36,6 +36,28 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
     [HttpGet("art")]
     public IActionResult Art() => Ok(ArtCatalog.Packs(env, $"{Request.Scheme}://{Request.Host}").ToList());
 
+    /// <summary>
+    /// Galería de tarjetas: diseños (con su plantilla), paletas y giros con sus fotos de ejemplo y su botón.
+    /// Un diseño se ve con cualquier paleta y giro: el editor los manda en el tema (palette, giro, scene).
+    /// </summary>
+    [HttpGet("designs")]
+    public async Task<IActionResult> Designs()
+    {
+        var ids = await db.Templates.AsNoTracking().Where(t => t.Code.StartsWith(ProfessionThemes.DesignPrefix) && t.IsActive)
+            .Select(t => new { t.Id, t.Code }).ToDictionaryAsync(t => t.Code, t => t.Id);
+        static object Pal(ProfessionThemes.Palette p) =>
+            new { p.Code, p.Name, p.Bg, p.Surface, p.Text, p.Primary, p.Accent, p.Head };
+        Response.Headers.CacheControl = "private, max-age=300";
+        return Ok(new
+        {
+            styles = ProfessionThemes.Styles,
+            designs = ProfessionThemes.Designs.Where(d => ids.ContainsKey(d.Code))
+                .Select(d => new { id = ids[d.Code], d.Code, d.Name, d.Style, d.Desc, palette = d.DefaultPalette, d.Photo, scene = d.DefaultScene }),
+            palettes = ProfessionThemes.Palettes.Select(Pal),
+            giros = ProfessionThemes.Giros.Select(g => new { g.Code, g.Name, g.Category, g.Profession, colors = Pal(g.Colors), g.Cta, g.Scenes }),
+        });
+    }
+
     /// <summary>Clientes ven solo las activas; el Admin ve todas.</summary>
     [HttpGet]
     public async Task<IActionResult> List(string? product)
@@ -75,8 +97,24 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
     }
 
     /// <summary>Datos de ejemplo con el puesto de la plantilla: la de Dentista dice «Dentista», no «Diseñadora UX».</summary>
-    private static IReadOnlyDictionary<string, string> SampleFor(TarjetasPro.Domain.Entities.Template t) =>
-        SampleFor(t.Profession, t.Category);
+    private static IReadOnlyDictionary<string, string> SampleFor(TarjetasPro.Domain.Entities.Template t, CardTheme? theme = null)
+    {
+        var (profession, category) = ProfessionThemes.SampleKey(t, theme);
+        return SampleFor(profession, category);
+    }
+
+    /// <summary>Tema de la galería que llega en la URL de una vista previa (?giro=&amp;palette=&amp;scene=).</summary>
+    private static CardTheme? GalleryTheme(string? giro, string? palette, string? scene) =>
+        giro is null && palette is null && scene is null ? null
+            : new CardTheme(Giro: ThemeRules.Code(giro), Palette: ThemeRules.Code(palette), Scene: ThemeRules.CleanScene(scene));
+
+    /// <summary>Plantilla lista para pintar con datos de ejemplo, arte y el tema de la galería.</summary>
+    private string RenderSample(TarjetasPro.Domain.Entities.Template t, string apiBase, CardTheme? theme, IReadOnlyDictionary<string, string>? data = null)
+    {
+        var (html, css) = ProfessionThemes.Compose(t, theme);
+        return TemplateRenderer.Render(html, css, data ?? SampleFor(t, theme), apiBase, false,
+            new TemplateRenderer.Extras(theme, Art: ArtCatalog.Find(env, ProfessionThemes.ArtCode(t.Code, theme), apiBase)));
+    }
 
     /// <summary>Ejemplo genérico más el de la profesión (nombre, negocio, frase y servicios del oficio).</summary>
     internal static IReadOnlyDictionary<string, string> SampleFor(string? profession, string? category)
@@ -90,13 +128,11 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
 
     /// <summary>Vista previa de una plantilla guardada con datos de ejemplo.</summary>
     [HttpGet("{id:guid}/preview")]
-    public async Task<IActionResult> PreviewSaved(Guid id)
+    public async Task<IActionResult> PreviewSaved(Guid id, string? giro = null, string? palette = null, string? scene = null)
     {
         var t = await db.Templates.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
         if (t is null || (!t.IsActive && !IsAdmin)) return NotFound();
-        var apiBase = $"{Request.Scheme}://{Request.Host}";
-        var extras = new TemplateRenderer.Extras(Art: ArtCatalog.Find(env, t.Code, apiBase));
-        return Ok(new { html = TemplateRenderer.Render(t.Html, t.Css, SampleFor(t), apiBase, false, extras) });
+        return Ok(new { html = RenderSample(t, $"{Request.Scheme}://{Request.Host}", GalleryTheme(giro, palette, scene)) });
     }
 
     /// <summary>Vistas previas de varias plantillas guardadas en una sola petición (panel del Admin).</summary>
@@ -109,9 +145,7 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
             .Where(g => g != Guid.Empty).Distinct().Take(48).ToList();
         var items = await db.Templates.AsNoTracking().Where(t => wanted.Contains(t.Id)).ToListAsync();
         var apiBase = $"{Request.Scheme}://{Request.Host}";
-        var result = items.ToDictionary(t => t.Id, t =>
-            TemplateRenderer.Render(t.Html, t.Css, SampleFor(t), apiBase, false,
-                new TemplateRenderer.Extras(Art: ArtCatalog.Find(env, t.Code, apiBase))));
+        var result = items.ToDictionary(t => t.Id, t => RenderSample(t, apiBase, null));
         Response.Headers.CacheControl = "private, max-age=120";
         return Ok(result);
     }
@@ -125,7 +159,7 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
     /// <summary>Solo en Development: HTML de una plantilla con datos de ejemplo, para capturarlo con Chrome.</summary>
     [HttpGet("dev-render/{code}")]
     [AllowAnonymous]
-    public async Task<IActionResult> DevRender(string code, bool wrap = false, string? foto = null)
+    public async Task<IActionResult> DevRender(string code, bool wrap = false, string? foto = null, string? giro = null, string? palette = null, string? scene = null)
     {
         if (!env.IsDevelopment()) return NotFound();
         // Chrome headless no baja de ~500px de ancho: se encuadra la tarjeta en un iframe de 390px.
@@ -135,10 +169,9 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
         if (t is null) return NotFound();
         var apiBase = $"{Request.Scheme}://{Request.Host}";
         // ?foto=https://… prueba el diseño con un retrato real (la foto de ejemplo es un data: que no pasa el filtro).
-        var data = foto is null ? SampleFor(t) : new Dictionary<string, string>(SampleFor(t)) { ["foto"] = foto };
-        var html = TemplateRenderer.Render(t.Html, t.Css, data, apiBase, false,
-            new TemplateRenderer.Extras(Art: ArtCatalog.Find(env, t.Code, apiBase)));
-        return Content(html, "text/html; charset=utf-8");
+        var theme = GalleryTheme(giro, palette, scene);
+        var data = foto is null ? SampleFor(t, theme) : new Dictionary<string, string>(SampleFor(t, theme)) { ["foto"] = foto };
+        return Content(RenderSample(t, apiBase, theme, data), "text/html; charset=utf-8");
     }
 
     /// <summary>Vista previa en vivo del editor (borrador sin guardar).</summary>
@@ -235,7 +268,7 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
         t.FieldKeys.Split(',', StringSplitOptions.RemoveEmptyEntries);
 
     private static TemplateSummary Summary(Template t) =>
-        new(t.Id, t.Name, t.Code, t.Description, t.Category, t.Profession, Keys(t), t.IsActive, ThemeRules.Detect(t.Css), TemplateRenderer.SectionKeys(t.Html), TemplateCategories.KindOf(t.Category), ProfessionThemes.IconsFor(t.Code), t.Product);
+        new(t.Id, t.Name, t.Code, t.Description, t.Category, t.Profession, Keys(t), t.IsActive, ThemeRules.Detect(ProfessionThemes.Compose(t, null).Css), TemplateRenderer.SectionKeys(t.Html), TemplateCategories.KindOf(t.Category), ProfessionThemes.IconsFor(t.Code), t.Product);
 
     private static TemplateDetail Detail(Template t) =>
         new(t.Id, t.Name, t.Code, t.Description, t.Category, t.Profession, t.Html, t.Css, Keys(t), t.IsActive, t.Product);

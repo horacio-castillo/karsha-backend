@@ -17,9 +17,9 @@ public static class DbSeeder
         var db = sp.GetRequiredService<AppDbContext>();
         await db.Database.MigrateAsync();
         await TemplateSeeder.SeedAsync(db);
-        await ExecutiveTemplates.SeedAsync(db);
         await PortraitTemplates.SeedAsync(db);
-        await PhotoTemplates.SeedAsync(db);
+        await ProfessionThemes.SeedDesignsAsync(db);
+        await ProfessionThemes.RetireOldAsync(db);
         await InvitationTemplates.SeedAsync(db);
         await MenuTemplates.SeedAsync(db);
         await CatalogTemplates.SeedAsync(db);

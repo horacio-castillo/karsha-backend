@@ -1,3 +1,4 @@
+using TarjetasPro.Infrastructure.Auth;
 using System.Net;
 using System.Text.Json;
 using System.Security.Claims;
@@ -67,9 +68,10 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
             card.Plan >= CardPlan.Pro ? JsonSerializer.Deserialize<string[]>(card.GalleryJson) : null,
             card.Plan >= CardPlan.Pro ? card.VideoUrl : null,
             card.Plan >= CardPlan.Pro ? $"{ApiBase}/api/public/{card.Slug}/go" : null,
-            ArtCatalog.Compose(env, card.Template.Code, theme, ApiBase),
+            ArtCatalog.Compose(env, ProfessionThemes.ArtCode(card.Template.Code, theme), theme, ApiBase),
             Embed: true, Detail: card.Plan >= CardPlan.Pro, VCard: $"{ApiBase}/api/public/{card.Slug}/vcard");
-        var html = TemplateRenderer.Render(card.Template.Html, card.Template.Css, data, ApiBase, false, extras);
+        var (tplHtml, tplCss) = ProfessionThemes.Compose(card.Template, theme);
+        var html = TemplateRenderer.Render(tplHtml, tplCss, data, ApiBase, false, extras);
         return Ok(BuildPublic(card, data, html));
     }
 

@@ -84,18 +84,18 @@ public static partial class ProfessionThemes
     };
 
     /// <summary>Foto de portada: la que suba el cliente (campo imagen) o la del giro. Vacío si no hay ninguna.</summary>
-    private static string CoverImg(Theme t) =>
-        Covers.TryGetValue(t.Code, out var c)
+    private static string CoverImg(Theme t, string? scene = null) =>
+        (scene ?? Covers.GetValueOrDefault(t.Code)) is { } c
             ? $"<img class=\"cover\" src=\"{{{{#imagen}}}}{{{{imagen}}}}{{{{/imagen}}}}{{{{^imagen}}}}{TemplateRenderer.GfxToken}/{c}{{{{/imagen}}}}\" alt=\"\">"
             : "{{#imagen}}<img class=\"cover\" src=\"{{imagen}}\" alt=\"\">{{/imagen}}";
 
     /// <summary>Clase « none» cuando no hay foto de portada (ni del cliente ni del giro).</summary>
-    private static string NoCover(Theme t) => Covers.ContainsKey(t.Code) ? "" : "{{^imagen}} none{{/imagen}}";
+    private static string NoCover(Theme t, string? scene = null) => scene is not null || Covers.ContainsKey(t.Code) ? "" : "{{^imagen}} none{{/imagen}}";
 
     /// <summary>Cambia los marcadores propios del Kit en el HTML de una profesión.</summary>
-    private static string KitHtml(string html, Theme t) => html
-        .Replace("[[coverimg]]", CoverImg(t))
-        .Replace("[[nocover]]", NoCover(t))
+    private static string KitHtml(string html, Theme t, string? scene = null) => html
+        .Replace("[[coverimg]]", CoverImg(t, scene))
+        .Replace("[[nocover]]", NoCover(t, scene))
         .Replace("[[cta]]", CtaFor(t))
         .Replace("[[icon]]", $"<img src=\"{TemplateRenderer.GfxToken}/{IconFor(t)}.svg\" alt=\"\">");
 

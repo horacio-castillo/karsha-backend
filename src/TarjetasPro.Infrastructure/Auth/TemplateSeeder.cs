@@ -27,16 +27,6 @@ public static class TemplateSeeder
         var existingRows = await db.Templates.ToListAsync();
         var existing = existingRows.Select(t => t.Code).ToHashSet();
 
-        // Las plantillas por profesión son del catálogo: se actualizan al cambiar su diseño.
-        foreach (var fresh in ProfessionThemes.All())
-        {
-            var row = existingRows.FirstOrDefault(t => t.Code == fresh.Code);
-            if (row is null) continue;
-            row.Name = fresh.Name; row.Description = fresh.Description; row.Category = fresh.Category;
-            row.Profession = fresh.Profession; row.Html = fresh.Html; row.Css = fresh.Css;
-            row.FieldKeys = fresh.FieldKeys; row.UpdatedAt = DateTime.UtcNow;
-        }
-
         const string body = """
             <div class="card">
               {{#foto}}<img class="avatar" src="{{foto}}" alt="{{nombre}}">{{/foto}}
@@ -133,7 +123,8 @@ public static class TemplateSeeder
         {
             custom.Html = all[0].Html; custom.Css = all[0].Css; custom.FieldKeys = all[0].FieldKeys; custom.UpdatedAt = DateTime.UtcNow;
         }
-        db.Templates.AddRange(all.Concat(ProfessionThemes.All()).Where(t => !existing.Contains(t.Code)));
+        // Las plantillas por giro ya no se siembran: ahora son diseños de la galería (ProfessionThemes.Designs.cs).
+        db.Templates.AddRange(all.Where(t => !existing.Contains(t.Code)));
         await db.SaveChangesAsync();
     }
 

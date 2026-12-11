@@ -107,6 +107,20 @@ public static class PhotoTemplates
 
     public static IEnumerable<Template> All() => Giros.SelectMany(g => Layouts.Select(l => Build(g, l)));
 
+    /// <summary>Fotos de ejemplo por giro (gfx/giros/&lt;slug&gt;-a|b.jpg): la galería las ofrece como portada.</summary>
+    internal static IEnumerable<(string Category, string Profession, string Photo)> Photos() =>
+        Giros.SelectMany(g => new[] { (g.Category, g.Profession, $"giros/{g.Slug}-a.jpg"), (g.Category, g.Profession, $"giros/{g.Slug}-b.jpg") });
+
+    /// <summary>
+    /// Los seis diseños con foto sin giro: colores y letra van en variables (--k-*) que pone la paleta;
+    /// [[photo]] y [[ask]] los llena <see cref="ProfessionThemes.Compose"/> con la foto y el giro elegidos.
+    /// </summary>
+    internal static IEnumerable<(string Key, string Label, string Desc, char Photo, string Html, string Css)> DesignParts() =>
+        Layouts.Select(l => (l.Key, l.Label, l.Desc, l.Photo,
+            l.Html.Replace("[[actions]]", Actions).Replace("[[sections]]", Sections),
+            (Shared + l.Css).Replace("[[acc]]", "var(--k-primary)").Replace("[[acc2]]", "var(--k-accent)")
+                .Replace("[[head]]", "var(--k-head)").Replace("[[body]]", "var(--k-body)")));
+
     private static Template Build(Giro g, Layout l)
     {
         var photo = $"{{{{#imagen}}}}{{{{imagen}}}}{{{{/imagen}}}}{{{{^imagen}}}}{TemplateRenderer.GfxToken}/giros/{g.Slug}-{l.Photo}.jpg{{{{/imagen}}}}";
