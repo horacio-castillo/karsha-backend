@@ -20,7 +20,7 @@ public record CardPreviewRequest(Guid TemplateId, Dictionary<string, string>? Da
 
 public record CardSummary(Guid Id, string Title, string Slug, Guid TemplateId, string TemplateName,
     string Status, DateTime UpdatedAt, int Visits, DateTime? ExpiresAt, string Plan, string Product = "tarjetas", string? Thumb = null,
-    bool Tv = false);
+    bool Tv = false, bool Canvas = false);
 
 public record CardDetail(Guid Id, string Title, string Slug, Guid TemplateId, string Status,
     Dictionary<string, string> Data, string Plan, TarjetasPro.Application.Templates.CardTheme Theme,

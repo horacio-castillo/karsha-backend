@@ -75,7 +75,7 @@ public class CardsController(AppDbContext db, IConfiguration config, IOptions<Pa
             .Select(c => new { S = new CardSummary(c.Id, c.Title, c.Slug, c.TemplateId, c.Template!.Name,
                 c.Status.ToString(), c.UpdatedAt, db.CardVisits.Count(v => v.CardId == c.Id), c.ExpiresAt, c.Plan.ToString(), c.Product), c.DataJson, c.CanvasJson })
             .ToListAsync();
-        return Ok(rows.Select(r => r.S with { Thumb = ThumbOf(r.DataJson, r.CanvasJson), Tv = IsTvCanvas(r.CanvasJson) }));
+        return Ok(rows.Select(r => r.S with { Thumb = ThumbOf(r.DataJson, r.CanvasJson), Tv = IsTvCanvas(r.CanvasJson), Canvas = !string.IsNullOrWhiteSpace(r.CanvasJson) }));
     }
 
     /// <summary>El lienzo es de pantalla de TV (1280×720). Solo esos se pueden transmitir a la tele.</summary>
@@ -320,8 +320,8 @@ public class CardsController(AppDbContext db, IConfiguration config, IOptions<Pa
             // Se guarda siempre como JSON limpio (también convierte los catálogos del formato viejo de líneas).
             var items = CatalogItems.Parse(cat);
             var max = (!IsActive(card) && Enum.TryParse<CardPlan>(r.Plan, true, out var cp) && Enum.IsDefined(cp) ? cp : card.Plan) switch { CardPlan.Sencilla => 30, CardPlan.Media => 60, _ => 100 };
-            if (product == Products.Catalog && items.Count > max)
-                return BadRequest(new { errors = new[] { $"Tu plan admite hasta {max} productos." } });
+            if (product is Products.Catalog or Products.Menu && items.Count > max)
+                return BadRequest(new { errors = new[] { $"Tu plan admite hasta {max} {(product == Products.Menu ? "platillos" : "productos")}." } });
             if (items.Count == 0) data.Remove("catalogo"); else data["catalogo"] = CatalogItems.Serialize(items);
         }
 

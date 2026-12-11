@@ -30,6 +30,40 @@ public static class CatalogTemplates
             row.Product = Products.Catalog; row.Name = name; row.Description = desc; row.Html = Html; row.Css = css; row.FieldKeys = fields; row.UpdatedAt = DateTime.UtcNow;
         }
         await db.SaveChangesAsync();
+        await SeedMenusAsync(db);
+    }
+
+    /// <summary>Los diseños de catálogo que le quedan a la comida, como plantillas del producto Menú:
+    /// el camino fácil del menú (diseño, platillos con foto y precio, pedido por WhatsApp) sin pasar por el lienzo.</summary>
+    private static readonly string[] MenuKeys = ["garnachas", "cafeteria", "terracota", "dorado", "editorial", "lista", "pop", "reposteria", "oscuro", "minimal"];
+
+    /// <summary>Código de la versión de menú de un diseño de catálogo: catalogo-garnachas → menu-garnachas.</summary>
+    public static string MenuCode(string catalogCode) => "menu-" + catalogCode["catalogo-".Length..];
+
+    private static async Task SeedMenusAsync(AppDbContext db)
+    {
+        var src = All().Where(x => MenuKeys.Contains(x.Code["catalogo-".Length..])).ToList();
+        var codes = src.Select(x => MenuCode(x.Code)).ToList();
+        var rows = await db.Templates.Where(t => codes.Contains(t.Code)).ToListAsync();
+        var fields = string.Join(',', TemplateRenderer.ExtractFields(Html));
+        foreach (var (name, code, desc, css) in src)
+        {
+            var mcode = MenuCode(code);
+            var mname = name.StartsWith("Catálogo ", StringComparison.Ordinal) ? name["Catálogo ".Length..] : name;
+            mname = mname == "Lista de productos" ? "Lista" : char.ToUpperInvariant(mname[0]) + mname[1..];
+            var row = rows.FirstOrDefault(t => t.Code == mcode);
+            if (row is null)
+            {
+                db.Templates.Add(new Template
+                {
+                    Name = mname, Code = mcode, Description = desc, Product = Products.Menu, Category = "Restaurantes y menús",
+                    Profession = "Restaurante", Html = Html, Css = css, FieldKeys = fields,
+                });
+                continue;
+            }
+            row.Product = Products.Menu; row.Name = mname; row.Description = desc; row.Html = Html; row.Css = css; row.FieldKeys = fields; row.UpdatedAt = DateTime.UtcNow;
+        }
+        await db.SaveChangesAsync();
     }
 
     private static IEnumerable<(string Name, string Code, string Desc, string Css)> All()
