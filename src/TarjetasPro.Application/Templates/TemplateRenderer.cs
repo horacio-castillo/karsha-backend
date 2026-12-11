@@ -76,7 +76,7 @@ public static partial class TemplateRenderer
     private const string Watermark =
         "<div style=\"position:fixed;left:0;right:0;bottom:0;z-index:99999;padding:8px;text-align:center;" +
         "background:rgba(220,38,38,.92);color:#fff;font:600 13px system-ui,sans-serif\">" +
-        "VISTA PREVIA · Publica tu tarjeta para activar tu enlace</div>";
+        "VISTA PREVIA · Publica para activar tu enlace</div>";
 
     [GeneratedRegex(@"\{\{\s*([#^])\s*(\w+)\s*\}\}((?:(?!\{\{\s*[#^]\s*\2\s*\}\}).)*?)\{\{\s*/\s*\2\s*\}\}", RegexOptions.Singleline)]
     private static partial Regex SectionRx();
@@ -548,7 +548,8 @@ public static partial class TemplateRenderer
     private static string SafeUrl(string raw, string? assetBase)
     {
         if (raw.Length > 500) return "";
-        if (assetBase is not null && raw.StartsWith("/uploads/", StringComparison.Ordinal) && !raw.Contains(".."))
+        // Fotos subidas y las de ejemplo de KARSHA (/gfx, p. ej. la vista previa del catálogo sin productos).
+        if (assetBase is not null && (raw.StartsWith("/uploads/", StringComparison.Ordinal) || raw.StartsWith("/gfx/", StringComparison.Ordinal)) && !raw.Contains(".."))
             return Enc(assetBase + raw);
         if (!raw.Contains("://")) raw = "https://" + raw;
         return Uri.TryCreate(raw, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && uri.Host.Contains('.')
