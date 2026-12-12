@@ -22,8 +22,12 @@ public record ResolveRequest(bool Resolved);
 [ApiController]
 [Route("api/admin")]
 [Authorize(Policy = Permissions.RolesManage)]
-public class SystemController(AppDbContext db, DriveLinkService drive, IOptions<EmailOptions> email, IOptions<PaymentOptions> pay, IConfiguration config, IWebHostEnvironment env, TarjetasPro.Api.Storage.UploadStore store) : ControllerBase
+public class SystemController(AppDbContext db, DriveLinkService drive, IOptions<EmailOptions> email, IOptions<PaymentOptions> pay, IConfiguration config, IWebHostEnvironment env, TarjetasPro.Api.Storage.UploadStore store, TarjetasPro.Api.Costs.AzureCostService costs) : ControllerBase
 {
+    /// <summary>Gasto de Azure del mes, del mes pasado y presupuestos (solo lectura; se guarda 6 horas).</summary>
+    [HttpGet("costs")]
+    public async Task<IActionResult> Costs(bool refresh, CancellationToken ct) => Ok(await costs.GetAsync(refresh, ct));
+
     private record Check(string Key, string Name, string Status, string Detail);
 
     [HttpGet("health")]

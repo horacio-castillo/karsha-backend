@@ -47,6 +47,9 @@ builder.Services.AddSingleton<TarjetasPro.Api.Presence.PresenceTracker>();
 // Fotos de clientes: en Azure Blob si hay Storage:Blob:ConnectionString; si no, en wwwroot/uploads.
 builder.Services.AddSingleton<TarjetasPro.Api.Storage.UploadStore>();
 builder.Services.AddHostedService<TarjetasPro.Api.Storage.UploadSyncService>();
+// Gasto de Azure para Admin (solo lectura, ver AzureCostService).
+builder.Services.AddHttpClient(nameof(TarjetasPro.Api.Costs.AzureCostService), c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddSingleton<TarjetasPro.Api.Costs.AzureCostService>();
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
 
