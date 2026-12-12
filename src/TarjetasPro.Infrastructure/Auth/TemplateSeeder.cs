@@ -124,7 +124,8 @@ public static class TemplateSeeder
             custom.Html = all[0].Html; custom.Css = all[0].Css; custom.FieldKeys = all[0].FieldKeys; custom.UpdatedAt = DateTime.UtcNow;
         }
         // Las plantillas por giro ya no se siembran: ahora son diseños de la galería (ProfessionThemes.Designs.cs).
-        db.Templates.AddRange(all.Where(t => !existing.Contains(t.Code)));
+        // Clásica, Moderna, Pediatra y Técnico ya no se siembran (eran genéricas): solo queda «Custom».
+        db.Templates.AddRange(all.Take(1).Where(t => !existing.Contains(t.Code)));
         await db.SaveChangesAsync();
     }
 

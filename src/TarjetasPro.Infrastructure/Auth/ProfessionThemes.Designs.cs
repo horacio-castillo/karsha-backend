@@ -152,27 +152,31 @@ public static partial class ProfessionThemes
         await db.SaveChangesAsync();
     }
 
-    /// <summary>
-    /// Apaga las plantillas viejas por giro (y las ejecutivas y con foto por paleta): las reemplazan los diseños.
-    /// No se borran: las tarjetas que ya las usan se siguen viendo igual. Las plantillas que creó el Admin no se tocan.
-    /// </summary>
     /// <summary>Profesión cuyas plantillas sirven de estructura para «arma la tuya en blanco» (editor: BUILD_BASE).</summary>
     private const string BuildBase = "servicios-generales";
 
-    public static async Task RetireOldAsync(AppDbContext db)
+    /// <summary>
+    /// Borra las plantillas viejas por giro (y las ejecutivas, las de foto por paleta y Clásica / Moderna / Pediatra / Técnico):
+    /// eran genéricas y solo cambiaban de color; las reemplazan los diseños de la galería. Las tarjetas e invitaciones que
+    /// aún las usaban pasan al primer diseño de la galería. Se quedan las de Servicios generales («arma la tuya en blanco»)
+    /// y las que creó el Admin.
+    /// </summary>
+    public static async Task PurgeOldAsync(AppDbContext db)
     {
         var old = All().Select(t => t.Code).Concat(PhotoTemplates.All().Select(t => t.Code))
             .Concat(ExecutiveTemplates.All().Select(t => t.Code))
             .Concat(["clasica", "moderna", "pediatra-pastel", "tecnico-oscuro"]).ToHashSet();
-        // «Arma la tuya en blanco» usa las de Servicios generales como estructura: esas se quedan (y se reactivan si se apagaron).
         bool Builder(string code) => code == BuildBase || code.StartsWith(BuildBase + "-", StringComparison.Ordinal);
-        var rows = await db.Templates.Where(t => t.IsActive || t.Code.StartsWith(BuildBase)).ToListAsync();
-        foreach (var row in rows.Where(r => old.Contains(r.Code)))
-        {
-            var active = Builder(row.Code);
-            if (row.IsActive == active) continue;
-            row.IsActive = active; row.UpdatedAt = DateTime.UtcNow;
-        }
+
+        var all = await db.Templates.ToListAsync();
+        foreach (var row in all.Where(r => Builder(r.Code) && !r.IsActive)) { row.IsActive = true; row.UpdatedAt = DateTime.UtcNow; }
+        var doomed = all.Where(r => old.Contains(r.Code) && !Builder(r.Code)).Select(r => r.Id).ToList();
+        if (doomed.Count == 0) { await db.SaveChangesAsync(); return; }
+
+        var fallback = all.First(r => r.Code == Designs[0].Code).Id;
+        await db.Cards.Where(c => doomed.Contains(c.TemplateId)).ExecuteUpdateAsync(s => s.SetProperty(c => c.TemplateId, fallback));
+        await db.Invitations.Where(i => doomed.Contains(i.TemplateId)).ExecuteUpdateAsync(s => s.SetProperty(i => i.TemplateId, fallback));
+        db.Templates.RemoveRange(all.Where(r => doomed.Contains(r.Id)));
         await db.SaveChangesAsync();
     }
 
