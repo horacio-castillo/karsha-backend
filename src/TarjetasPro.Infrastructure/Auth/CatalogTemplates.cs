@@ -63,8 +63,76 @@ public static class CatalogTemplates
             }
             row.Product = Products.Menu; row.Name = mname; row.Description = desc; row.Html = Html; row.Css = css; row.FieldKeys = fields; row.UpdatedAt = DateTime.UtcNow;
         }
+        foreach (var (name, code, desc, css) in MenuOnly())
+        {
+            var row = await db.Templates.FirstOrDefaultAsync(t => t.Code == code);
+            if (row is null)
+            {
+                db.Templates.Add(new Template
+                {
+                    Name = name, Code = code, Description = desc, Product = Products.Menu, Category = "Restaurantes y menús",
+                    Profession = "Restaurante", Html = Html, Css = css, FieldKeys = fields,
+                });
+                continue;
+            }
+            row.Product = Products.Menu; row.Name = name; row.Description = desc; row.Html = Html; row.Css = css; row.FieldKeys = fields; row.UpdatedAt = DateTime.UtcNow;
+        }
         await db.SaveChangesAsync();
     }
+
+    /// <summary>Diseños hechos solo para menú, como carta de restaurante: secciones grandes y el precio
+    /// a la derecha con puntitos, la foto chica a un lado (o sin foto). Siempre a una columna.</summary>
+    private static IEnumerable<(string Name, string Code, string Desc, string Css)> MenuOnly()
+    {
+        yield return ("Carta clásica", "menu-carta", "Como la carta de un restaurante: letra elegante, secciones con filete y precios con puntitos.", Base("#f7f1e6", "#f7f1e6", "#2b2118", "#8c3b1f", "#1e9e54") + Carta + CartaClasica);
+        yield return ("Pizarrón", "menu-pizarron", "Fondo de pizarrón verde y letra blanca, como el menú del día escrito en gis.", Base("#24332c", "#24332c", "#f2efe6", "#f6d365", "#1e9e54", dark: true) + Carta + Pizarron);
+        yield return ("Taquería de barrio", "menu-taqueria", "Negro con amarillo, letras grandes y precios que se ven de lejos.", Base("#111111", "#111111", "#fafafa", "#ffc53d", "#1e9e54", dark: true) + Carta + Taqueria);
+        yield return ("Fonda", "menu-fonda", "Mantel de cuadros rojos y crema, para comida corrida y cocina casera.", Base("#fff8ee", "#fff8ee", "#3b1f14", "#c62828", "#1e9e54") + Carta + Fonda);
+    }
+
+    /// <summary>Base de los diseños de carta: una fila por platillo, nombre ··· precio.</summary>
+    private const string Carta = """
+        .cat .grid,.cat .grid.c2,.cat .grid.c3{grid-template-columns:1fr;gap:0}
+        .cat .prod,.cat .grid .prod{flex-direction:row;align-items:center;gap:12px;background:transparent;box-shadow:none;border:0;border-radius:0;color:inherit;text-align:left;padding:12px 0;border-bottom:1px solid currentColor;border-bottom-color:color-mix(in srgb,currentColor 14%,transparent)}
+        .cat .grid .prod img{width:64px;height:64px;aspect-ratio:1/1;flex:none;margin:0;border-radius:10px}
+        .cat .pb{display:grid;grid-template-columns:auto 1fr auto;align-items:baseline;column-gap:6px;row-gap:3px;padding:0;background:none;position:static;color:inherit}
+        .cat .pb::before{content:"";grid-column:2;grid-row:1;align-self:end;margin-bottom:.32em;border-bottom:2px dotted currentColor;opacity:.4}
+        .cat .pb h3{grid-column:1;grid-row:1;font-size:1rem;color:inherit}
+        .cat .pr{grid-column:3;grid-row:1;margin:0;padding:0;background:none;border:0;border-radius:0;font-size:1rem;font-weight:700;color:inherit}
+        .cat .pb p{grid-column:1/3;grid-row:2;display:block;font-size:.8rem;color:inherit;opacity:.7}
+        .cat .qty{grid-column:3;grid-row:2;justify-content:flex-end;margin:0}
+        .cat .catt{border:0;text-align:center;font-size:1.7rem;margin:26px 0 4px}
+        """;
+    private const string CartaClasica = """
+        h1{font-family:'Playfair Display',serif;font-weight:700;font-size:2.5rem}.tag{font-style:italic;color:#8c3b1f}
+        header{border-bottom:1px solid #2b211833;padding-bottom:18px}
+        .cat .pb h3,.cat .catt{font-family:'Playfair Display',serif}.cat .catt{color:#8c3b1f;font-weight:700;font-size:1.5rem}
+        .cat .catt::after{content:"";display:block;width:56px;height:2px;margin:6px auto 0;background:#8c3b1f}
+        .cat .pr{color:#8c3b1f}.cat .qty button{background:#8c3b1f;color:#fff}.btn{background:#2b2118;color:#f7f1e6}
+        """;
+    private const string Pizarron = """
+        body{background:#24332c radial-gradient(circle at 30% 10%,#2f4239,#1d2a24 70%)}
+        .cat{border:10px solid #8a5a34;border-radius:6px;margin:12px auto;box-shadow:inset 0 0 40px #0006}
+        h1{font-family:'Pacifico',cursive;font-weight:400;font-size:2.6rem;color:#fff}.tag{color:#f6d365}
+        .cat .catt{font-family:'Pacifico',cursive;color:#f6d365;font-size:1.6rem}
+        .cat .pr{color:#f6d365}.cat .pb::before{border-bottom-style:dashed}
+        .cat .qty button{background:#f2efe6;color:#24332c}.btn{background:#f2efe6;color:#24332c}
+        """;
+    private const string Taqueria = """
+        header{background:#ffc53d;color:#111;margin:-32px -16px 18px;padding:30px 16px 22px}
+        h1{font-size:3.6rem;line-height:.95;color:#111}.tag{color:#111;font-weight:700}.desc{color:#111}
+        .cat .catt{font-family:'Bebas Neue',Impact,sans-serif;color:#111;background:#ffc53d;display:inline-block;justify-self:start;padding:2px 12px;font-size:1.6rem;text-align:left}
+        .cat .pb h3{font-family:'Bebas Neue',Impact,sans-serif;font-weight:400;font-size:1.45rem;letter-spacing:.02em}
+        .cat .pr{font-family:'Bebas Neue',Impact,sans-serif;font-weight:400;font-size:1.6rem;color:#ffc53d}
+        .cat .qty button{background:#ffc53d;color:#111}.btn{background:#ffc53d;color:#111}
+        """;
+    private const string Fonda = """
+        header{margin:-32px -16px 18px;padding:34px 16px 24px;background:repeating-linear-gradient(0deg,#c6282855 0 14px,transparent 14px 28px),repeating-linear-gradient(90deg,#c6282855 0 14px,#fff8ee 14px 28px);border-bottom:6px solid #c62828}
+        header h1,header .tag,header .desc{background:#fff8ee;display:inline-block;padding:2px 14px;border-radius:6px}
+        h1{font-family:'Playfair Display',serif;font-weight:700;color:#c62828;font-size:2.4rem}.tag{color:#3b1f14;font-weight:600}
+        .cat .catt{font-family:'Playfair Display',serif;color:#c62828;font-weight:700}
+        .cat .pr{color:#c62828}.cat .qty button{background:#c62828;color:#fff}.btn{background:#c62828;color:#fff}
+        """;
 
     private static IEnumerable<(string Name, string Code, string Desc, string Css)> All()
     {
