@@ -11,20 +11,6 @@ namespace TarjetasPro.Infrastructure.Auth;
 /// </summary>
 public static class ExecutiveTemplates
 {
-    public static async Task SeedAsync(AppDbContext db)
-    {
-        var rows = await db.Templates.ToListAsync();
-        foreach (var fresh in All())
-        {
-            var row = rows.FirstOrDefault(t => t.Code == fresh.Code);
-            if (row is null) { db.Templates.Add(fresh); continue; }
-            row.Name = fresh.Name; row.Description = fresh.Description; row.Category = fresh.Category;
-            row.Profession = fresh.Profession; row.Html = fresh.Html; row.Css = fresh.Css;
-            row.FieldKeys = fresh.FieldKeys; row.UpdatedAt = DateTime.UtcNow;
-        }
-        await db.SaveChangesAsync();
-    }
-
     private record Family(string Key, string Label, string Html, string Css, string Fonts, string Head, string Body, string Blurb);
 
     private record Palette(string Family, string Name, string Category, string Profession,
@@ -77,28 +63,9 @@ public static class ExecutiveTemplates
         new("dossier", "Pino", "General", "Médico / Nutriólogo", "#edf1ee", "#fbfdfb", "#112019", "#52635a", "#1d5b45", "#7fa190"),
     ];
 
-    public static IEnumerable<Template> All() => Palettes.Select(p =>
-    {
-        var f = Families.First(x => x.Key == p.Family);
-        var html = f.Html.Replace("[[cta]]", Cta).Replace("[[rows]]", Rows).Replace("[[tail]]", Tail);
-        var css = f.Css
-            .Replace("[[bg]]", p.Bg).Replace("[[surface]]", p.Surface).Replace("[[text]]", p.Text).Replace("[[muted]]", p.Muted)
-            .Replace("[[primary]]", p.Primary).Replace("[[accent]]", p.Accent)
-            .Replace("[[head]]", $"'{f.Head}',Georgia,serif").Replace("[[body]]", $"'{f.Body}',system-ui,sans-serif");
-        if (f.Key == "atelier") css = css.Replace($"'{f.Head}',Georgia,serif", $"'{f.Head}',system-ui,sans-serif");
-        css = $"@import url('https://fonts.googleapis.com/css2?family={f.Fonts}&display=swap');\n{css}";
-        return new Template
-        {
-            Name = $"{p.Name} · {f.Label}",
-            Code = $"{f.Key}-{p.Name.ToLowerInvariant().Replace("ó", "o").Replace("ñ", "n")}",
-            Description = $"{f.Label} · {f.Blurb}",
-            Category = p.Category,
-            Profession = p.Profession,
-            Html = html,
-            Css = css,
-            FieldKeys = string.Join(',', TemplateRenderer.ExtractFields(html)),
-        };
-    });
+    /// <summary>Códigos de las plantillas ejecutivas viejas (solo para borrarlas de bases que aún las tengan).</summary>
+    internal static IEnumerable<string> OldCodes() =>
+        Palettes.Select(p => $"{Families.First(x => x.Key == p.Family).Key}-{p.Name.ToLowerInvariant().Replace("ó", "o").Replace("ñ", "n")}");
 
     /// <summary>Las cinco familias sin paleta: los colores van en variables (--k-*); la letra es parte del diseño.</summary>
     internal static IEnumerable<(string Key, string Label, string Blurb, string Fonts, string Html, string Css)> DesignParts() =>

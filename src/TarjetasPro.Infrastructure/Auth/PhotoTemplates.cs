@@ -11,20 +11,6 @@ namespace TarjetasPro.Infrastructure.Auth;
 /// </summary>
 public static class PhotoTemplates
 {
-    public static async Task SeedAsync(AppDbContext db)
-    {
-        var rows = await db.Templates.Where(t => t.Code.StartsWith("foto-")).ToListAsync();
-        foreach (var fresh in All())
-        {
-            var row = rows.FirstOrDefault(t => t.Code == fresh.Code);
-            if (row is null) { db.Templates.Add(fresh); continue; }
-            row.Name = fresh.Name; row.Description = fresh.Description; row.Category = fresh.Category;
-            row.Profession = fresh.Profession; row.Html = fresh.Html; row.Css = fresh.Css;
-            row.FieldKeys = fresh.FieldKeys; row.UpdatedAt = DateTime.UtcNow;
-        }
-        await db.SaveChangesAsync();
-    }
-
     /// <summary>Tono del botón principal: qué se le pide al cliente por WhatsApp.</summary>
     private enum Ask { Cita, Cotiza, Reserva, Escribe }
 
@@ -73,26 +59,6 @@ public static class PhotoTemplates
         new("fotografo", "Fotógrafo", "Eventos y entretenimiento", "Fotógrafo / Video", "#ca8a04", "#fde047", "Montserrat", Ask.Cotiza, "sesión de fotos"),
     ];
 
-    private static string AskText(Ask a) => a switch
-    {
-        Ask.Cita => "Agendar cita por WhatsApp",
-        Ask.Cotiza => "Cotizar por WhatsApp",
-        Ask.Reserva => "Reservar por WhatsApp",
-        _ => "Escribir por WhatsApp",
-    };
-
-    private static readonly Dictionary<string, string> FontQuery = new()
-    {
-        ["Merriweather"] = "Merriweather:wght@700",
-        ["Poppins"] = "Poppins:wght@600;700",
-        ["Lora"] = "Lora:wght@600;700",
-        ["Montserrat"] = "Montserrat:wght@700;800",
-        ["Oswald"] = "Oswald:wght@500;700",
-        ["Playfair Display"] = "Playfair+Display:wght@600;700",
-    };
-
-    private static bool IsSerif(string f) => f is "Merriweather" or "Lora" or "Playfair Display";
-
     private record Layout(string Key, string Label, string Desc, char Photo, string Html, string Css);
 
     private static readonly Layout[] Layouts =
@@ -105,7 +71,8 @@ public static class PhotoTemplates
         new("flotante", "Flotante", "Foto arriba y tarjeta blanca encima", 'b', FlotanteHtml, FlotanteCss),
     ];
 
-    public static IEnumerable<Template> All() => Giros.SelectMany(g => Layouts.Select(l => Build(g, l)));
+    /// <summary>Códigos de las plantillas viejas «foto-giro-diseño» (solo para borrarlas de bases que aún las tengan).</summary>
+    internal static IEnumerable<string> OldCodes() => Giros.SelectMany(g => Layouts.Select(l => $"foto-{g.Slug}-{l.Key}"));
 
     /// <summary>Fotos de ejemplo por giro (gfx/giros/&lt;slug&gt;-a|b.jpg): la galería las ofrece como portada.</summary>
     internal static IEnumerable<(string Category, string Profession, string Photo)> Photos() =>
@@ -120,28 +87,6 @@ public static class PhotoTemplates
             l.Html.Replace("[[actions]]", Actions).Replace("[[sections]]", Sections),
             (Shared + l.Css).Replace("[[acc]]", "var(--k-primary)").Replace("[[acc2]]", "var(--k-accent)")
                 .Replace("[[head]]", "var(--k-head)").Replace("[[body]]", "var(--k-body)")));
-
-    private static Template Build(Giro g, Layout l)
-    {
-        var photo = $"{{{{#imagen}}}}{{{{imagen}}}}{{{{/imagen}}}}{{{{^imagen}}}}{TemplateRenderer.GfxToken}/giros/{g.Slug}-{l.Photo}.jpg{{{{/imagen}}}}";
-        var html = l.Html.Replace("[[photo]]", photo).Replace("[[ask]]", AskText(g.Ask))
-            .Replace("[[actions]]", Actions).Replace("[[sections]]", Sections);
-        var head = IsSerif(g.Head) ? $"'{g.Head}',Georgia,serif" : $"'{g.Head}',system-ui,sans-serif";
-        var body = "'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif";
-        var css = $"@import url('https://fonts.googleapis.com/css2?family={FontQuery[g.Head]}&family=Inter:wght@400;500;600;700&display=swap');\n"
-            + (Shared + l.Css).Replace("[[acc]]", g.Acc).Replace("[[acc2]]", g.Acc2).Replace("[[head]]", head).Replace("[[body]]", body);
-        return new Template
-        {
-            Name = $"{g.Name} · {l.Label} con foto",
-            Code = $"foto-{g.Slug}-{l.Key}",
-            Description = $"Con foto · {l.Desc}. Trae una foto de {g.Shows}; puedes cambiarla por la tuya.",
-            Category = g.Category,
-            Profession = g.Profession,
-            Html = html,
-            Css = css,
-            FieldKeys = string.Join(',', TemplateRenderer.ExtractFields(html)),
-        };
-    }
 
     // ---------- Piezas comunes ----------
 

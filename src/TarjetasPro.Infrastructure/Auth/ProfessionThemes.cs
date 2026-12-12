@@ -310,8 +310,13 @@ public static partial class ProfessionThemes
         _ => "Divertido con iconos",
     };
 
-    public static IEnumerable<Template> All() =>
-        Themes.Select(t => Build(t, null)).Concat(Themes.SelectMany(t => AllLayouts.Select(l => Build(t, l))));
+    /// <summary>Códigos de las plantillas viejas por giro (giro y giro-diseño), solo para borrarlas de bases que aún las tengan.</summary>
+    internal static IEnumerable<string> OldThemeCodes() =>
+        Themes.Select(t => t.Code).Concat(Themes.SelectMany(t => AllLayouts.Select(l => $"{t.Code}-{l.Key}")));
+
+    /// <summary>Base de «arma la tuya en blanco»: Servicios generales con cada diseño (editor: BUILD_BASE + sufijo).</summary>
+    public static IEnumerable<Template> BuilderTemplates() =>
+        Themes.Where(t => t.Code == BuildBase).SelectMany(t => new[] { Build(t, null) }.Concat(AllLayouts.Select(l => Build(t, l))));
 
     /// <summary>Diseños de siempre más los seis del Kit (se juntan al usarse: los campos de cada archivo se inicializan aparte).</summary>
     private static Layout[] AllLayouts => [.. Layouts, .. KitLayouts];

@@ -155,6 +155,21 @@ public static partial class ProfessionThemes
     /// <summary>Profesión cuyas plantillas sirven de estructura para «arma la tuya en blanco» (editor: BUILD_BASE).</summary>
     private const string BuildBase = "servicios-generales";
 
+    /// <summary>Siembra (o actualiza) la base de «arma la tuya en blanco»: antes llegaba con las plantillas por giro.</summary>
+    public static async Task SeedBuilderAsync(AppDbContext db)
+    {
+        var rows = await db.Templates.Where(t => t.Code == BuildBase || t.Code.StartsWith(BuildBase + "-")).ToListAsync();
+        foreach (var fresh in BuilderTemplates())
+        {
+            var row = rows.FirstOrDefault(t => t.Code == fresh.Code);
+            if (row is null) { db.Templates.Add(fresh); continue; }
+            row.Name = fresh.Name; row.Description = fresh.Description; row.Category = fresh.Category;
+            row.Profession = fresh.Profession; row.Html = fresh.Html; row.Css = fresh.Css; row.IsActive = true;
+            row.FieldKeys = fresh.FieldKeys; row.UpdatedAt = DateTime.UtcNow;
+        }
+        await db.SaveChangesAsync();
+    }
+
     /// <summary>
     /// Borra las plantillas viejas por giro (y las ejecutivas, las de foto por paleta y Clásica / Moderna / Pediatra / Técnico):
     /// eran genéricas y solo cambiaban de color; las reemplazan los diseños de la galería. Las tarjetas e invitaciones que
@@ -163,8 +178,7 @@ public static partial class ProfessionThemes
     /// </summary>
     public static async Task PurgeOldAsync(AppDbContext db)
     {
-        var old = All().Select(t => t.Code).Concat(PhotoTemplates.All().Select(t => t.Code))
-            .Concat(ExecutiveTemplates.All().Select(t => t.Code))
+        var old = OldThemeCodes().Concat(PhotoTemplates.OldCodes()).Concat(ExecutiveTemplates.OldCodes())
             .Concat(["clasica", "moderna", "pediatra-pastel", "tecnico-oscuro"]).ToHashSet();
         bool Builder(string code) => code == BuildBase || code.StartsWith(BuildBase + "-", StringComparison.Ordinal);
 
