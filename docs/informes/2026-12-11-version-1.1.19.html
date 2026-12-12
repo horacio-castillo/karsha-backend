@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KARSHA 1.1.19: informe</title>
+<meta name="claude:search" content="Informe de la versión 1.1.19 de KARSHA: fotos en Azure Blob Storage, costos de Azure en Admin, paquetes sin vulnerabilidades, limpieza de diseños viejos y reglas de publicación.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#5c5c5c,#a8a8a8);--rule:light-dark(#111,#f2f2f2);--red:#e4002b;--soft:light-dark(#f2f2f2,#1b1b1b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:0 20px 64px}
+header{border-top:10px solid var(--rule);padding:28px 0 8px}
+h1{font-stretch:112%;font-weight:800;font-size:clamp(32px,6vw,52px);line-height:1.05;margin:0 0 14px;max-width:18em}
+h2{font-stretch:112%;font-weight:800;font-size:clamp(24px,3.4vw,34px);line-height:1.1;margin:0 0 14px}
+h3{font-size:18px;margin:0 0 6px}
+p{max-width:68ch;margin:0 0 12px}
+.lead{font-size:19px;color:var(--mut)}
+section{border-top:3px solid var(--rule);padding:28px 0 8px;margin-top:36px}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:0;border-top:1px solid var(--rule);margin-top:26px}
+.nums div{padding:18px 16px 18px 0;border-bottom:1px solid var(--rule)}
+.nums b{display:block;font-stretch:125%;font-weight:800;font-size:clamp(40px,6vw,64px);line-height:1}
+.nums span{color:var(--mut);font-size:15px}
+.nums .r b{color:var(--red)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:28px 40px}
+ul{margin:0;padding-left:1.1em}li{margin:0 0 7px}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:2px 8px;background:var(--soft);margin-right:6px}
+.plan{display:grid;gap:0;counter-reset:n}
+.step{display:grid;grid-template-columns:72px minmax(0,1fr);gap:0 18px;border-bottom:1px solid var(--rule);padding:18px 0}
+.step::before{counter-increment:n;content:counter(n);font-stretch:125%;font-weight:800;font-size:52px;line-height:1;color:var(--red)}
+.step p{margin:4px 0 0;color:var(--mut)}
+.when{font-weight:700;font-size:14px}
+.bar{height:12px;background:var(--soft);margin:6px 0 2px}.bar i{display:block;height:100%;background:var(--red)}
+.row{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.5em;gap:12px;align-items:center;font-size:15px}
+.row em{font-style:normal;text-align:end;font-weight:700}
+.note{font-size:14px;color:var(--mut)}
+</style>
+</head>
+<body>
+<main>
+<header>
+<p class="note">KARSHA · 11 de diciembre de 2026 · versión 1.1.19 publicada (web y API)</p>
+<h1>La 1.1.19: fotos en Azure, costos a la vista en Admin y código más limpio</h1>
+<p class="lead">Contra la 1.1.18, esta versión no cambia lo que ve el cliente: cambia dónde viven las fotos, qué tan seguro está el servidor y cuánto sabe el dueño de lo que gasta.</p>
+<div class="nums">
+<div><b>696</b><span>fotos copiadas a Azure Blob Storage</span></div>
+<div><b>0</b><span>paquetes con vulnerabilidades conocidas</span></div>
+<div class="r"><b>225</b><span>líneas de código viejo quitadas</span></div>
+<div><b>302</b><span>pruebas del backend en verde (82 del frontend)</span></div>
+</div>
+</header>
+
+<section>
+<h2>Qué cambió</h2>
+<div class="grid">
+<div><h3><span class="tag">API</span>Fotos en Azure Blob Storage</h3>
+<ul><li>Las fotos nuevas se guardan en el almacén <code>karshafotose48a85</code>; ya no se pierden al publicar.</li>
+<li>Las direcciones <code>/uploads/…</code> siguen sirviendo: la API redirige a Blob.</li>
+<li>Presupuesto propio de $5 USD al mes con aviso por correo al 80 % y al 100 %.</li></ul></div>
+<div><h3><span class="tag">Admin</span>Costos de Azure</h3>
+<ul><li>En Salud del sistema: gasto del mes, mes pasado, gasto por servicio y presupuestos.</li>
+<li>Solo lo ve el Super Admin. La API entra con identidad administrada y solo puede <em>leer</em> costos.</li>
+<li>El dato se guarda 6 horas para no agotar el límite de consultas de Azure.</li></ul></div>
+<div><h3><span class="tag">Seguridad</span>Paquetes al día</h3>
+<ul><li>Paquetes de Microsoft a 10.0.16; sin alertas de Identity ni de Bcl.Cryptography.</li></ul></div>
+<div><h3><span class="tag">Limpieza</span>Diseños viejos fuera del código</h3>
+<ul><li>Se quitó el código que armaba y sembraba los diseños por giro y los genéricos.</li>
+<li>La base en blanco de «Arma la tuya» se siembra sola.</li>
+<li>Arreglo: el arranque ya no falla con tarjetas borradas que usaban un diseño viejo.</li></ul></div>
+<div><h3><span class="tag">Equipo</span>Reglas de sesiones</h3>
+<ul><li>Cerrar siempre con commit y push, commit solo de lo propio, y una sola publicación los martes y viernes.</li></ul></div>
+</div>
+</section>
+
+<section>
+<h2>Pendiente del plan</h2>
+<div class="plan">
+<div class="step"><div><h3>Aligerar las 4 pantallas más pesadas</h3><p>Editor, galería, catálogo y menú cargan de más en el celular.</p></div></div>
+<div class="step"><div><h3>Medir con los primeros clientes</h3><p>Ver el gasto real en Admin y ampliar el presupuesto de fotos cuando se acerque al tope.</p></div></div>
+<div class="step"><div><h3>Script de la Mac</h3><p>Agregar <code>--clean false</code> a <code>publicar-api.sh</code>, igual que en Windows.</p></div></div>
+</div>
+</section>
+</main>
+</body>
+</html>
