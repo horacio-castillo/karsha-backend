@@ -15,7 +15,7 @@ namespace TarjetasPro.Api.Controllers;
 [ApiController]
 [Route("api/templates")]
 [Authorize]
-public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : ControllerBase
+public class TemplatesController(AppDbContext db, IWebHostEnvironment env, TarjetasPro.Api.Storage.UploadStore store) : ControllerBase
 {
     private bool IsAdmin => User.HasClaim(Permissions.ClaimType, Permissions.TemplatesManage);
 
@@ -203,6 +203,7 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
     {
         var saved = await ImageSniffer.SaveAsync(file, Path.Combine(env.WebRootPath, "uploads", "templates"), 4 * 1024 * 1024);
         if (saved.Error is not null) return BadRequest(new { errors = new[] { saved.Error } });
+        await store.PushAsync("templates/" + saved.FileName);
         return Ok(new { url = $"{Request.Scheme}://{Request.Host}/uploads/templates/{saved.FileName}" });
     }
 

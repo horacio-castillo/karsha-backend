@@ -53,7 +53,9 @@ public class AlbumTests
         {
             var drive = new DriveLinkService(F.Db, new EphemeralDataProtectionProvider(), NullLogger<DriveLinkService>.Instance);
             var user = owner ? new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", F.UserId.ToString())], "test")) : new ClaimsPrincipal();
-            return new(F.Db, new ConfigurationBuilder().Build(), new Env(_root), drive)
+            var cfg = new ConfigurationBuilder().Build();
+            var store = new TarjetasPro.Api.Storage.UploadStore(new Env(_root), cfg, NullLogger<TarjetasPro.Api.Storage.UploadStore>.Instance);
+            return new(F.Db, cfg, new Env(_root), drive, store)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = user } },
             };

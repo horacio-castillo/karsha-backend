@@ -12,7 +12,7 @@ namespace TarjetasPro.Api.Controllers;
 [ApiController]
 [Route("api/me")]
 [Authorize]
-public class MeController(UserManager<ApplicationUser> users, IAuthService auth, IWebHostEnvironment env) : ControllerBase
+public class MeController(UserManager<ApplicationUser> users, IAuthService auth, IWebHostEnvironment env, TarjetasPro.Api.Storage.UploadStore store) : ControllerBase
 {
     private const long MaxBytes = 12 * 1024 * 1024; // se acepta pesada: ImageSniffer la reduce antes de guardarla
 
@@ -40,9 +40,10 @@ public class MeController(UserManager<ApplicationUser> users, IAuthService auth,
         var saved = await ImageSniffer.SaveAsync(file, Path.Combine(env.WebRootPath, "uploads"), MaxBytes);
         if (saved.Error is not null) return BadRequest(new { errors = new[] { saved.Error } });
         var old = user.AvatarUrl;
+        await store.PushAsync(saved.FileName!);
         user.AvatarUrl = $"/uploads/{saved.FileName}";
         await users.UpdateAsync(user);
-        DeleteLocal(old);
+        await DeleteOld(old);
         return Ok(await auth.GetUserAsync(user.Id));
     }
 
@@ -54,7 +55,7 @@ public class MeController(UserManager<ApplicationUser> users, IAuthService auth,
         var old = user.AvatarUrl;
         user.AvatarUrl = null;
         await users.UpdateAsync(user);
-        DeleteLocal(old);
+        await DeleteOld(old);
         return Ok(await auth.GetUserAsync(user.Id));
     }
 
@@ -64,10 +65,10 @@ public class MeController(UserManager<ApplicationUser> users, IAuthService auth,
         return Guid.TryParse(id, out var g) ? await users.FindByIdAsync(g.ToString()) : null;
     }
 
-    /// <summary>Borra la foto anterior del disco (solo archivos propios de /uploads).</summary>
-    private void DeleteLocal(string? url)
+    /// <summary>Borra la foto anterior, en disco o en Blob (solo archivos propios de /uploads).</summary>
+    private Task DeleteOld(string? url)
     {
-        if (url is null || !url.StartsWith("/uploads/", StringComparison.Ordinal) || url.Contains("..")) return;
-        try { System.IO.File.Delete(Path.Combine(env.WebRootPath, "uploads", Path.GetFileName(url))); } catch { /* no crítico */ }
+        if (url is null || !url.StartsWith("/uploads/", StringComparison.Ordinal) || url.Contains("..")) return Task.CompletedTask;
+        return store.DeleteAsync(Path.GetFileName(url));
     }
 }

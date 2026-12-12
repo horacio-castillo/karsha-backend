@@ -44,6 +44,9 @@ builder.Services.AddAuthorization(o => o.AddPermissionPolicies());
 
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddSingleton<TarjetasPro.Api.Presence.PresenceTracker>();
+// Fotos de clientes: en Azure Blob si hay Storage:Blob:ConnectionString; si no, en wwwroot/uploads.
+builder.Services.AddSingleton<TarjetasPro.Api.Storage.UploadStore>();
+builder.Services.AddHostedService<TarjetasPro.Api.Storage.UploadSyncService>();
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
 
@@ -123,6 +126,15 @@ app.MapGet("/uploads/drive-{id}.{ext}", async (string id, string ext, TarjetasPr
     ctx.Response.Headers["Access-Control-Allow-Origin"] = "*";
     ctx.Response.Headers.CacheControl = "public, max-age=604800, immutable";
     return Results.File(file.Value.Stream, file.Value.ContentType);
+});
+// Fotos que ya no están en disco (se guardaron en Blob, o una publicación limpió la carpeta): se manda al navegador a Blob,
+// que las entrega directo. Las que siguen en disco ya las sirvió UseStaticFiles; las de Drive, la ruta de arriba.
+app.MapGet("/uploads/{**name}", (string name, TarjetasPro.Api.Storage.UploadStore store, HttpContext ctx) =>
+{
+    if (TarjetasPro.Api.Storage.UploadStore.SafeName(name) is null || store.BlobUrl(name) is not { } url) return Results.NotFound();
+    ctx.Response.Headers["Access-Control-Allow-Origin"] = "*";
+    ctx.Response.Headers.CacheControl = "public, max-age=604800";
+    return Results.Redirect(url);
 });
 // Detrás del proxy de Azure, toma la IP real del cliente: sin esto todas las personas comparten el límite de intentos.
 // Si la plataforma ya lo hace (ASPNETCORE_FORWARDEDHEADERS_ENABLED) no se repite: la segunda vuelta leería un dato que escribe el cliente.

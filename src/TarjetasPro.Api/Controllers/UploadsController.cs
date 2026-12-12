@@ -12,7 +12,7 @@ namespace TarjetasPro.Api.Controllers;
 [ApiController]
 [Route("api/uploads")]
 [Authorize(Policy = Permissions.CardsCreate)]
-public class UploadsController(IWebHostEnvironment env, DriveLinkService drive, AppDbContext db) : ControllerBase
+public class UploadsController(IWebHostEnvironment env, DriveLinkService drive, AppDbContext db, TarjetasPro.Api.Storage.UploadStore store) : ControllerBase
 {
     private const long MaxBytes = 12 * 1024 * 1024; // se acepta pesada: ImageSniffer la reduce antes de guardarla
 
@@ -22,6 +22,10 @@ public class UploadsController(IWebHostEnvironment env, DriveLinkService drive, 
     {
         var saved = await ImageSniffer.SaveAsync(file, Path.Combine(env.WebRootPath, "uploads"), MaxBytes);
         if (saved.Error is not null) return BadRequest(new { errors = new[] { saved.Error } });
+
+        // Con Blob configurado, la foto va allá (una publicación ya no la puede borrar).
+        if (store.Enabled && await store.PushAsync(saved.FileName!))
+            return Ok(new { url = $"/uploads/{saved.FileName}" });
 
         // Con Drive vinculado, la imagen va a la carpeta del cliente y se borra la copia local.
         // La ruta conserva la forma «/uploads/…»: el resto de la plataforma no nota la diferencia.

@@ -22,7 +22,7 @@ public record ResolveRequest(bool Resolved);
 [ApiController]
 [Route("api/admin")]
 [Authorize(Policy = Permissions.RolesManage)]
-public class SystemController(AppDbContext db, DriveLinkService drive, IOptions<EmailOptions> email, IOptions<PaymentOptions> pay, IConfiguration config, IWebHostEnvironment env) : ControllerBase
+public class SystemController(AppDbContext db, DriveLinkService drive, IOptions<EmailOptions> email, IOptions<PaymentOptions> pay, IConfiguration config, IWebHostEnvironment env, TarjetasPro.Api.Storage.UploadStore store) : ControllerBase
 {
     private record Check(string Key, string Name, string Status, string Detail);
 
@@ -55,11 +55,13 @@ public class SystemController(AppDbContext db, DriveLinkService drive, IOptions<
                 ? new("pay", "Pagos", "bad", "Stripe sin llave secreta: no se pueden cobrar tarjetas.")
                 : new("pay", "Pagos", p.Stripe.WebhookSecret.Length == 0 ? "warn" : "ok", p.Stripe.WebhookSecret.Length == 0 ? "Stripe conectado, pero falta el secreto del webhook: los pagos de OXXO no se confirmarán solos." : "Stripe conectado con webhook."));
 
+        checks.Add(store.Enabled ? new("blob", "Fotos de clientes", "ok", "En Azure Blob Storage: una publicación no las borra.")
+            : new("blob", "Fotos de clientes", env.IsDevelopment() ? "ok" : "warn", "Sin Storage:Blob:ConnectionString: las fotos nuevas van a Drive (si está vinculado) o al servidor."));
         try
         {
             var d = await drive.StatusAsync();
-            checks.Add(d.Linked ? new("drive", "Google Drive", "ok", $"Vinculado con {d.Email}.")
-                : new("drive", "Google Drive", "warn", "Sin vincular: las fotos se guardan en el servidor."));
+            checks.Add(d.Linked ? new("drive", "Google Drive", "ok", store.Enabled ? $"Vinculado con {d.Email} (las fotos nuevas ya van a Blob; las de antes se siguen viendo)." : $"Vinculado con {d.Email}.")
+                : new("drive", "Google Drive", store.Enabled ? "ok" : "warn", store.Enabled ? "Sin vincular: no hace falta, las fotos van a Blob." : "Sin vincular: las fotos se guardan en el servidor."));
         }
         catch (Exception ex) { checks.Add(new("drive", "Google Drive", "bad", ex.Message)); }
 

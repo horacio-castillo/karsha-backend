@@ -22,7 +22,7 @@ public record PresenceRequest(string? Tab, string? Path, bool Leave = false, str
 [ApiController]
 [Route("api/public")]
 [EnableRateLimiting("public")]
-public class PublicController(AppDbContext db, IConfiguration config, IWebHostEnvironment env, TarjetasPro.Infrastructure.Analytics.GeoIpService geo) : ControllerBase
+public class PublicController(AppDbContext db, IConfiguration config, IWebHostEnvironment env, TarjetasPro.Infrastructure.Analytics.GeoIpService geo, TarjetasPro.Api.Storage.UploadStore store) : ControllerBase
 {
     private string ApiBase => $"{Request.Scheme}://{Request.Host}";
     private string PublicUrl => (config["App:PublicUrl"] ?? ApiBase).TrimEnd('/');
@@ -219,11 +219,11 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
             var loaded = await Load(slug);
             var img = loaded is null ? null : BuildPublic(loaded.Value.Item1, loaded.Value.Item2, "").ImageUrl;
             var name = img is not null && img.Contains("/uploads/") ? Path.GetFileName(img.Split('?')[0]) : null;
-            var path = name is null ? null : Path.Combine(env.WebRootPath ?? "", "uploads", name);
-            if (path is not null && System.IO.File.Exists(path) && new FileInfo(path).Length <= 1_000_000)
+            var logoBytes = name is null || name.StartsWith("drive-", StringComparison.Ordinal) ? null : await store.ReadAsync(name, 1_000_000);
+            if (logoBytes is not null)
             {
                 var svg = new SvgQRCode(qr).GetGraphic(10, "#" + Convert.ToHexString(dark), "#" + Convert.ToHexString(light), true,
-                    SvgQRCode.SizingMode.WidthHeightAttribute, new SvgQRCode.SvgLogo(System.IO.File.ReadAllBytes(path), 20));
+                    SvgQRCode.SizingMode.WidthHeightAttribute, new SvgQRCode.SvgLogo(logoBytes, 20));
                 var bytes = System.Text.Encoding.UTF8.GetBytes(svg);
                 return download ? File(bytes, "image/svg+xml", $"qr-{normalized}.svg") : File(bytes, "image/svg+xml");
             }
@@ -309,8 +309,7 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
         }
         else
         {
-            var path = Path.Combine(env.WebRootPath ?? "", "uploads", name);
-            if (System.IO.File.Exists(path)) bytes = await System.IO.File.ReadAllBytesAsync(path, ct);
+            bytes = await store.ReadAsync(name, 15_000_000, ct);
         }
         if (bytes is null || bytes.Length > 15_000_000) return Redirect(src!);
 

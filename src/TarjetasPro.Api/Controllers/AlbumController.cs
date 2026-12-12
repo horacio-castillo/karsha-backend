@@ -23,7 +23,7 @@ public record TopUploader(string Name, int Count, string Photo);
 /// los anfitriones aprueban o esconden cada una y descargan las aprobadas. Las fotos se guardan como el resto («/uploads/…», local o Drive).</summary>
 [ApiController]
 [Route("api/album")]
-public class AlbumController(AppDbContext db, IConfiguration config, IWebHostEnvironment env, DriveLinkService drive) : ControllerBase
+public class AlbumController(AppDbContext db, IConfiguration config, IWebHostEnvironment env, DriveLinkService drive, TarjetasPro.Api.Storage.UploadStore store) : ControllerBase
 {
     private const long MaxBytes = 12 * 1024 * 1024;
     private string PublicUrl => (config["App:PublicUrl"] ?? $"{Request.Scheme}://{Request.Host}").TrimEnd('/');
@@ -60,8 +60,9 @@ public class AlbumController(AppDbContext db, IConfiguration config, IWebHostEnv
         var saved = await ImageSniffer.SaveAsync(file, Path.Combine(env.WebRootPath, "uploads"), MaxBytes);
         if (saved.Error is not null) return Bad(saved.Error);
         var url = $"/uploads/{saved.FileName}";
-        // Con Drive vinculado, la foto va a la carpeta del anfitrión (como sus demás imágenes) y se borra la copia local.
-        if (await drive.IsLinkedAsync())
+        // Con Blob configurado, la foto va allá; si no, con Drive vinculado va a la carpeta del anfitrión (como sus demás imágenes) y se borra la copia local.
+        if (store.Enabled && await store.PushAsync(saved.FileName!)) { }
+        else if (await drive.IsLinkedAsync())
         {
             var owner = await db.Users.AsNoTracking().Where(u => u.Id == inv.UserId).Select(u => u.FullName).FirstOrDefaultAsync() ?? "Cliente";
             var local = Path.Combine(env.WebRootPath, "uploads", saved.FileName!);
@@ -215,14 +216,13 @@ public class AlbumController(AppDbContext db, IConfiguration config, IWebHostEnv
         return db.Invitations.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.UserId == uid);
     }
 
-    /// <summary>Abre una foto guardada, local o en Drive.</summary>
+    /// <summary>Abre una foto guardada: en disco, en Blob o en Drive.</summary>
     private async Task<Stream?> OpenAsync(string url, CancellationToken ct)
     {
         var file = Path.GetFileName(url.Split('?')[0]);
         if (file.StartsWith("drive-", StringComparison.Ordinal))
             return (await drive.OpenAsync(Path.GetFileNameWithoutExtension(file)["drive-".Length..], ct))?.Stream;
-        var path = Path.Combine(env.WebRootPath, "uploads", file);
-        return System.IO.File.Exists(path) ? System.IO.File.OpenRead(path) : null;
+        return await store.OpenAsync(file, ct);
     }
 
     private BadRequestObjectResult Bad(string msg) => BadRequest(new { errors = new[] { msg } });
