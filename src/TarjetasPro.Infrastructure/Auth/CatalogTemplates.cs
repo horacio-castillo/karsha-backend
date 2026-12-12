@@ -156,7 +156,75 @@ public static class CatalogTemplates
         yield return ("Ropa", "catalogo-ropa", "Título gigante, sin cajas y fotos verticales. Moderno.", Base("#f4f4f0", "#f4f4f0", "#111111", "#111111", "#1e9e54") + Ropa);
         yield return ("Tecnología", "catalogo-tecnologia", "Azul oscuro con detalles neón y tarjetas sutiles.", Base("#0b1020", "#141c34", "#e6edf7", "#22d3ee", "#1e9e54", dark: true) + Tecno);
         yield return ("Garnachas", "catalogo-garnachas", "Papel picado, naranja y rojo. Para antojitos y comida mexicana.", Base("#fff3df", "#ffffff", "#3a1a08", "#e11d48", "#1e9e54") + Garnachas);
+        // Deluxe: la foto que sube el negocio es la portada, con marco, letra fina y adornos (al nivel de los diseños del lienzo).
+        yield return ("Chocolatería de lujo", "catalogo-gourmet", "Café oscuro y dorado, portada ovalada con marco. Para chocolates, postres finos y productos gourmet.", Fonts + Base("#1c120d", "#241812", "#f1e4cc", "#c9a24b", "#1e9e54", dark: true) + Gourmet);
+        yield return ("Drop urbano", "catalogo-drop", "Negro y verde neón, título gigante y precio en etiqueta. Para tenis, streetwear y ediciones limitadas.", Fonts + Base("#0a0a0a", "#151515", "#f5f5f5", "#d4ff3a", "#1e9e54", dark: true) + Drop);
+        yield return ("Clean beauty", "catalogo-glow", "Nude y blanco, portada en arco y letra elegante. Para skincare, cosméticos y spa.", Fonts + Base("#f6ede6", "#fffaf6", "#3d2f28", "#b58a6f", "#1e9e54") + Glow);
+        yield return ("Artesanal de lujo", "catalogo-artesanal", "Portada a todo lo ancho con el nombre en un marco. Para mezcal, café de origen y productos de autor.", Fonts + Base("#141210", "#1d1a17", "#efe6d6", "#d08a3c", "#1e9e54", dark: true) + Artesanal);
     }
+
+    /// <summary>Letras extra de los diseños deluxe (van antes que todo el CSS, como pide @import).</summary>
+    private const string Fonts = "@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Anton&display=swap');\n";
+    private const string Gourmet = """
+        body{background:#1c120d radial-gradient(#c9a24b1c 1px,transparent 1.6px) 0 0/22px 22px}
+        header{display:flex;flex-direction:column;align-items:center;padding-top:4px}
+        header .tag{order:-1;margin:0 0 16px;font-family:'Cinzel',serif;font-size:.7rem;letter-spacing:.3em;text-transform:uppercase;color:#c9a24b}
+        header .tag::before,header .tag::after{content:"✦";margin:0 10px;font-size:.6rem}
+        .logo{width:230px;height:290px;border-radius:50%;border:2px solid #c9a24b;outline:1px solid #c9a24b88;outline-offset:7px;margin:8px 0 26px;box-shadow:0 22px 50px #000a}
+        h1{font-family:'Cinzel',serif;font-weight:700;font-size:2.4rem;color:#e2c27a;letter-spacing:.04em}
+        .desc{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:1.1rem;max-width:30ch;margin:10px auto 0}
+        header::after{content:"";display:block;width:140px;height:1px;background:linear-gradient(90deg,transparent,#c9a24b,transparent);margin:24px auto 0}
+        .cat .catt{font-family:'Cinzel',serif;color:#e2c27a;text-align:center;border:0;letter-spacing:.2em;font-size:1.05rem;text-transform:uppercase}
+        .cat .prod{background:#241812;color:#f1e4cc;border:1px solid #c9a24b55;border-radius:140px 140px 14px 14px;box-shadow:none;padding:7px;text-align:center}
+        .cat .prod img{border-radius:130px 130px 8px 8px}
+        .cat .pb{align-items:center}.cat .pb h3{font-family:'Cinzel',serif;font-size:.84rem;color:#f1e4cc}
+        .cat .pb p{font-family:'Cormorant Garamond',serif;font-size:.9rem;color:#f1e4cca8}
+        .cat .pr{color:#e2c27a;font-family:'Cinzel',serif;background:none}
+        .cat .qty{justify-content:center}.cat .qty button{background:#c9a24b;color:#1c120d}.btn{background:#c9a24b;color:#1c120d}
+        """;
+    private const string Drop = """
+        header{margin:-32px -16px 26px;padding:24px 16px 0;overflow:hidden;display:flex;flex-direction:column;text-align:left}
+        h1{order:-1;font-family:'Anton',Impact,sans-serif;font-size:4.4rem;line-height:.92;text-transform:uppercase;color:transparent;-webkit-text-stroke:2px #d4ff3a;overflow-wrap:anywhere}
+        .logo{width:100%;height:300px;border-radius:6px;transform:rotate(-3deg);margin:16px 0 0;background:#ff4d2e;box-shadow:0 16px 40px #000c}
+        .tag{margin:24px -20px 0;background:#d4ff3a;color:#0a0a0a;font-family:'Anton',Impact,sans-serif;text-transform:uppercase;letter-spacing:.06em;padding:8px 20px;font-size:1.05rem;transform:rotate(-2deg)}
+        .desc{color:#f5f5f5b0;padding:18px 0 0}
+        .cat .catt{font-family:'Anton',Impact,sans-serif;text-transform:uppercase;color:#0a0a0a;background:#d4ff3a;justify-self:start;padding:2px 12px;border:0;font-size:1.3rem}
+        .cat .prod{position:relative;background:#151515;color:#f5f5f5;border:2px solid #2a2a2a;border-radius:4px;box-shadow:none}
+        .cat .prod img{background:#ff4d2e}
+        .cat .pb h3{font-family:'Anton',Impact,sans-serif;font-weight:400;text-transform:uppercase;font-size:1.05rem;letter-spacing:.02em}
+        .cat .pb p{color:#f5f5f599}
+        .cat .pr{position:absolute;top:10px;right:10px;margin:0;background:#d4ff3a;color:#0a0a0a;font-family:'Anton',Impact,sans-serif;font-weight:400;padding:4px 10px;transform:rotate(6deg);border-radius:2px;box-shadow:3px 3px 0 #000}
+        .cat .qty button{background:#d4ff3a;color:#0a0a0a}.btn{background:#d4ff3a;color:#0a0a0a}
+        """;
+    private const string Glow = """
+        header{display:flex;flex-direction:column;align-items:center;padding-top:4px}
+        .tag{order:-1;margin:0 0 18px;font-size:.68rem;letter-spacing:.28em;text-transform:uppercase;color:#b58a6f}
+        .logo{width:250px;height:320px;border-radius:999px 999px 18px 18px;border:1px solid #b58a6f66;padding:8px;background:#fffaf6;margin:0 0 -42px}
+        h1{position:relative;font-family:'Cormorant Garamond',serif;font-style:italic;font-weight:600;font-size:2.8rem;letter-spacing:0;background:#fffaf6;padding:8px 28px;border-radius:16px;box-shadow:0 10px 30px #3d2f2816;color:#3d2f28}
+        .desc{color:#6f5d52;margin-top:16px;max-width:32ch}
+        .cat .catt{font-family:'Cormorant Garamond',serif;font-style:italic;font-weight:600;font-size:1.8rem;letter-spacing:0;color:#3d2f28;border:0;text-align:center}
+        .cat .prod{background:#fffaf6;border-radius:22px;box-shadow:0 8px 24px #3d2f2812;color:#3d2f28;padding:8px}
+        .cat .prod img{border-radius:999px 999px 14px 14px}
+        .cat .pb h3{font-family:'Cormorant Garamond',serif;font-size:1.15rem;font-weight:600}
+        .cat .pb p{color:#6f5d52}
+        .cat .pr{color:#b58a6f;font-size:.9rem;letter-spacing:.1em;background:none}
+        .cat .qty button{background:#b58a6f;color:#fff}.btn{background:#3d2f28;color:#fffaf6}
+        """;
+    private const string Artesanal = """
+        header{position:relative;margin:-32px -16px 26px;display:flex;flex-direction:column;align-items:center}
+        header:has(.logo)::before{content:"";position:absolute;inset:0 0 auto;height:110px;background:linear-gradient(#000b,transparent);z-index:1}
+        .tag{order:-1;position:absolute;z-index:2;top:18px;left:0;right:0;margin:0;font-size:.66rem;letter-spacing:.3em;text-transform:uppercase;color:#efe6d6;text-shadow:0 1px 8px #000}
+        .logo{width:100%;height:340px;border-radius:0;margin:0;-webkit-mask-image:linear-gradient(#000 62%,transparent);mask-image:linear-gradient(#000 62%,transparent)}
+        h1{position:relative;margin:56px 22px 0;font-family:'Cinzel',serif;font-size:2.3rem;font-weight:700;color:#efe6d6;background:#141210e8;border:1px solid #d08a3c;outline:1px solid #d08a3c66;outline-offset:5px;padding:16px 26px}
+        .logo+h1{margin-top:-80px}
+        .desc{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:1.1rem;color:#efe6d6c0;margin:18px 22px 0}
+        .cat .catt{font-family:'Cinzel',serif;color:#d08a3c;text-align:center;border:0;letter-spacing:.2em;font-size:1.05rem;text-transform:uppercase}
+        .cat .prod{background:#1d1a17;color:#efe6d6;border:1px solid #d08a3c55;border-radius:2px;box-shadow:none}
+        .cat .pb h3{font-family:'Cinzel',serif;font-size:.84rem}
+        .cat .pb p{color:#efe6d699}
+        .cat .pr{color:#d08a3c;font-family:'Cinzel',serif;background:none}
+        .cat .qty button{background:#d08a3c;color:#141210}.btn{background:#d08a3c;color:#141210}
+        """;
 
     private const string Repo = """
         header{background:#f9c6d3;margin:-32px -16px 22px;padding:30px 16px 26px;border-radius:0 0 36px 36px}

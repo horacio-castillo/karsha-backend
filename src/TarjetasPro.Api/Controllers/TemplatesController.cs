@@ -159,7 +159,7 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
     /// <summary>Solo en Development: HTML de una plantilla con datos de ejemplo, para capturarlo con Chrome.</summary>
     [HttpGet("dev-render/{code}")]
     [AllowAnonymous]
-    public async Task<IActionResult> DevRender(string code, bool wrap = false, string? foto = null, string? giro = null, string? palette = null, string? scene = null)
+    public async Task<IActionResult> DevRender(string code, bool wrap = false, string? foto = null, string? giro = null, string? palette = null, string? scene = null, string? catalogo = null, string? nombre = null, string? eslogan = null, string? descripcion = null)
     {
         if (!env.IsDevelopment()) return NotFound();
         // Chrome headless no baja de ~500px de ancho: se encuadra la tarjeta en un iframe de 390px.
@@ -171,6 +171,16 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
         // ?foto=https://… prueba el diseño con un retrato real (la foto de ejemplo es un data: que no pasa el filtro).
         var theme = GalleryTheme(giro, palette, scene);
         var data = foto is null ? SampleFor(t, theme) : new Dictionary<string, string>(SampleFor(t, theme)) { ["foto"] = foto };
+        // ?catalogo=… cambia los productos de ejemplo (miniaturas de diseños de catálogo con fotos acordes).
+        if (catalogo is not null || nombre is not null || eslogan is not null || descripcion is not null)
+        {
+            var d = new Dictionary<string, string>(data);
+            if (catalogo is not null) d["catalogo"] = catalogo;
+            if (nombre is not null) d["nombre"] = nombre;
+            if (eslogan is not null) d["eslogan"] = eslogan;
+            if (descripcion is not null) d["descripcion"] = descripcion;
+            data = d;
+        }
         return Content(RenderSample(t, apiBase, theme, data), "text/html; charset=utf-8");
     }
 
