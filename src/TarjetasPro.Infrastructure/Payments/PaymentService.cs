@@ -205,8 +205,14 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
             Products.Catalog => "Catálogo en línea",
             _ => "Tarjeta digital",
         };
+        // El nombre del plan es el que el cliente vio al elegirlo (Admin → Productos y planes), no el nombre interno:
+        // en invitaciones ProMax se llama «Premium».
+        var planName = await db.PlanSettings.AsNoTracking().Where(p => p.Product == item.Product && p.Plan == plan)
+            .Select(p => p.Name).FirstOrDefaultAsync(ct);
+        if (string.IsNullOrWhiteSpace(planName))
+            planName = item.Product == Products.Invitations && plan == InvitationPlans.Premium ? "Premium" : plan.ToString();
         var session = await provider.CreateCheckoutAsync(new CheckoutRequest(
-            payment.Id, $"{label}: {item.Title} · Plan {plan}", payment.AmountCents, payment.Currency, email,
+            payment.Id, $"{label}: {item.Title} · Plan {planName}", payment.AmountCents, payment.Currency, email,
             SuccessUrl: $"{PublicUrl}/pago/exito?payment={payment.Id}",
             CancelUrl: $"{PublicUrl}/{(item.Product == Products.Invitations ? "invitaciones" : "dashboard")}"), ct);
 
