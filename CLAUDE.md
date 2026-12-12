@@ -21,13 +21,20 @@ Ambos viven en la misma carpeta raíz, junto con los scripts de revisar y public
 ### Regla principal: publicar solo lo que ya está en GitHub
 Se trabaja desde más de una computadora. Cada script publica lo que hay en la carpeta local; si esa copia está atrasada, regresa producción a una versión vieja y borra el trabajo de la otra máquina.
 
+### Reglas para cada sesión (personas o agentes)
+Varias sesiones trabajan a la vez en la misma carpeta. Para que nada se cuele ni se pierda:
+
+1. **Cerrar siempre con commit y push.** Ninguna sesión termina con cambios sin commit. Si el trabajo no está listo, igual se guarda (`chore: … (en progreso)`) sin romper `check`; nunca se deja a medias en la carpeta.
+2. **Commit solo de lo propio.** Agregar por nombre los archivos que tocó esta sesión (`git add ruta/archivo`), no `git add .`: en la carpeta puede haber trabajo de otra sesión.
+3. **Una sola salida a producción, con fecha fija: martes y viernes.** Las demás sesiones solo hacen commit y push; no publican ni suben la versión. La publicación la hace una sola sesión, con permiso del dueño, desde una copia limpia de lo que ya está en GitHub, con la lista de cambios y la versión nueva (informe en `karsha-backend/docs/informes/`). Un arreglo urgente de producción se puede publicar fuera de fecha, también solo con permiso del dueño.
+
 ### Orden obligatorio
 1. **Traer lo último** en los dos repos: `git pull`.
 2. Hacer los cambios.
 3. **Revisar**: desde la carpeta raíz, `./check.sh` (Mac) o `.\check.ps1` (Windows). Todo debe salir ✔.
 4. **Guardar y subir**:
    ```bash
-   git add .
+   git add ruta/de/cada/archivo   # solo lo de esta sesión
    git commit -m "fix(editor): descripción corta en español"
    git push
    ```
