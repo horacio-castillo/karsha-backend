@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KARSHA 1.1.18: informe y plan</title>
+<meta name="claude:search" content="Informe de la versión 1.1.18 de KARSHA: qué mejoró contra la versión que estaba en producción, qué se limpió y un plan priorizado para mejorar. Página tipo reporte con cifras grandes, lista de cambios por producto y pasos del plan.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#5c5c5c,#a8a8a8);--rule:light-dark(#111,#f2f2f2);--red:#e4002b;--soft:light-dark(#f2f2f2,#1b1b1b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:0 20px 64px}
+header{border-top:10px solid var(--rule);padding:28px 0 8px}
+h1{font-stretch:112%;font-weight:800;font-size:clamp(32px,6vw,52px);line-height:1.05;margin:0 0 14px;max-width:18em}
+h2{font-stretch:112%;font-weight:800;font-size:clamp(24px,3.4vw,34px);line-height:1.1;margin:0 0 14px}
+h3{font-size:18px;margin:0 0 6px}
+p{max-width:68ch;margin:0 0 12px}
+.lead{font-size:19px;color:var(--mut)}
+section{border-top:3px solid var(--rule);padding:28px 0 8px;margin-top:36px}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:0;border-top:1px solid var(--rule);margin-top:26px}
+.nums div{padding:18px 16px 18px 0;border-bottom:1px solid var(--rule)}
+.nums b{display:block;font-stretch:125%;font-weight:800;font-size:clamp(40px,6vw,64px);line-height:1}
+.nums span{color:var(--mut);font-size:15px}
+.nums .r b{color:var(--red)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:28px 40px}
+ul{margin:0;padding-left:1.1em}li{margin:0 0 7px}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:2px 8px;background:var(--soft);margin-right:6px}
+.plan{display:grid;gap:0;counter-reset:n}
+.step{display:grid;grid-template-columns:72px minmax(0,1fr);gap:0 18px;border-bottom:1px solid var(--rule);padding:18px 0}
+.step::before{counter-increment:n;content:counter(n);font-stretch:125%;font-weight:800;font-size:52px;line-height:1;color:var(--red)}
+.step p{margin:4px 0 0;color:var(--mut)}
+.when{font-weight:700;font-size:14px}
+.bar{height:12px;background:var(--soft);margin:6px 0 2px}.bar i{display:block;height:100%;background:var(--red)}
+.row{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.5em;gap:12px;align-items:center;font-size:15px}
+.row em{font-style:normal;text-align:end;font-weight:700}
+.note{font-size:14px;color:var(--mut)}
+</style>
+</head>
+<body>
+<main>
+<header>
+<p class="note">KARSHA · 11 de diciembre de 2026 · versión 1.1.18 publicada (web y API)</p>
+<h1>La 1.1.18 ya está en producción: menús nuevos, galería de 24 diseños de tarjeta y sin los diseños genéricos</h1>
+<p class="lead">Contra la 1.1.17 que estaba publicada, esta versión cambia sobre todo cómo se arma una tarjeta y un menú. Quedaron borrados los diseños viejos que solo cambiaban de color.</p>
+<div class="nums">
+<div><b>42</b><span>cambios publicados (29 web, 13 API)</span></div>
+<div><b>24</b><span>diseños de tarjeta en la galería</span></div>
+<div class="r"><b>1,084</b><span>diseños viejos genéricos fuera</span></div>
+<div><b>286</b><span>pruebas de API en verde (+16)</span></div>
+</div>
+</header>
+
+<section>
+<h2>En qué mejoramos contra producción</h2>
+<div class="grid">
+<div>
+<h3>Tarjetas</h3>
+<ul>
+<li>Galería con 24 diseños, paletas gratis y fotos por giro, en lugar de una plantilla repetida por oficio.</li>
+<li>Editor en pasos: Diseño, Tus datos, Plan y Pagar, con resumen claro de la compra.</li>
+<li>Buscador de giro único, WhatsApp obligatorio y vista previa real al publicar.</li>
+<li>Recorte de foto al subirla y borrador que no se pierde al recargar.</li>
+<li>Kit para compartir al publicar: WhatsApp, QR, copiar enlace e imagen para el estado.</li>
+<li>Cada diseño con su oficio y foto de ejemplo en miniaturas y vista previa.</li>
+</ul>
+</div>
+<div>
+<h3>Menús</h3>
+<ul>
+<li>10 diseños de menú con platillos y límite por plan; 4 tipo carta (clásica, pizarrón, taquería y fonda).</li>
+<li>Camino con plantilla igual que el catálogo y página de precios sin abrir el diseño.</li>
+<li>Agregar platillo con ventanita (foto, nombre y precio) y mismo estilo que el anterior.</li>
+<li>Secciones, horario y dirección; en TV se ve a lo ancho. Direcciones propias en /menus.</li>
+</ul>
+</div>
+<div>
+<h3>Catálogo e invitaciones</h3>
+<ul>
+<li>Cuatro diseños deluxe de catálogo con portada (chocolatería, drop, clean beauty y artesanal).</li>
+<li>Guardado automático en invitación y catálogo; textos en singular para XV.</li>
+<li>«¿Cómo quieres empezar?» en celular con teléfono de muestra.</li>
+</ul>
+</div>
+<div>
+<h3>Editor y calidad</h3>
+<ul>
+<li>Selector visual de letra, capas en el orden de la página y zoom legible en computadora.</li>
+<li>Nombres largos: la letra baja hasta 70 % y empuja lo de abajo; ya no se enciman en Fiesta Infantil, Uñas ni Mariscos.</li>
+<li>Reglas únicas para teléfono, correo, CLABE y tarjeta en los 4 productos; WhatsApp acepta +52.</li>
+<li>Pruebas de punta a punta en el repo, con clics reales.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section>
+<h2>Qué se limpió</h2>
+<p>Borré de la base de producción los diseños de tarjeta viejos: uno por giro, los ejecutivos, los de foto por paleta, y Clásica, Moderna, Pediatra y Técnico. Son 1,084 códigos en total, uno por cada combinación de giro, estilo y color. Las tarjetas de prueba que los usaban pasaron al primer diseño de la galería. Se quedaron los de Servicios generales, porque son la base de «Arma la tuya en blanco», y el diseño Custom con tu propia imagen.</p>
+<p class="note">Las sesiones que archivé por error al principio ya están de vuelta. No se borró ninguna.</p>
+</section>
+
+<section>
+<h2>Plan para ser mejores</h2>
+<p>Ordenado por lo que más riesgo quita con menos trabajo.</p>
+<div class="plan">
+<div class="step"><div><h3>Sacar las fotos de los clientes del servidor de la API</h3><p class="when">Esta semana</p><p>Hoy las fotos que suben los clientes viven dentro de la carpeta de la API. El script <code>publicar-api.sh</code> sube el paquete con limpieza, así que una publicación puede borrarlas. Hay que pasarlas a Azure Blob Storage y, mientras tanto, cambiar el script para que nunca limpie. El paquete de la API pesa 266 MB por las imágenes.</p></div></div>
+<div class="step"><div><h3>Actualizar dos paquetes con vulnerabilidades conocidas</h3><p class="when">Esta semana</p><p>Microsoft.Bcl.Cryptography 10.0.2 tiene una alerta de gravedad alta e Identity.EntityFrameworkCore 10.0.14 una moderada. Subirlos y correr <code>check.sh</code>.</p></div></div>
+<div class="step"><div><h3>Una sola salida a producción, con fecha fija</h3><p class="when">Desde ya</p><p>Las demás sesiones solo hacen commit; esta publica. Lo ideal es publicar dos veces por semana, con la lista de cambios y la versión, siempre desde una copia limpia de lo que ya está en GitHub.</p></div></div>
+<div class="step"><div><h3>No dejar trabajo a medias en la carpeta</h3><p class="when">Desde ya</p><p>Hoy hay cambios sin commit en los dos repos (álbum, tarjeta pública, invitación pública). Cada sesión debería cerrar con commit o dejar su trabajo en una rama propia, para que nada se cuele ni se pierda.</p></div></div>
+<div class="step"><div><h3>Correr las pruebas E2E cada noche</h3><p class="when">Próximas 2 semanas</p><p>Tardan unos 40 minutos y encuentran textos encimados que las pruebas normales no ven. Mejor que corran solas en la noche y amanezca el informe, en vez de frenar cada publicación.</p></div></div>
+<div class="step"><div><h3>Aligerar las pantallas más pesadas</h3><p class="when">Próximas 2 semanas</p><p>Cuatro pantallas pasan el límite de estilos: la portada de invitaciones (30 KB contra 10), el inicio de invitaciones (20 KB), la portada atelier y el formulario de tarjeta. En celular con datos se nota.</p></div></div>
+<div class="step"><div><h3>Quitar el código de los diseños viejos</h3><p class="when">Cuando haya calma</p><p>Los datos ya se borraron, pero el código que los generaba sigue en el repo porque «Arma la tuya en blanco» usa parte de él. Separar esa base y borrar el resto deja el proyecto más fácil de mantener.</p></div></div>
+<div class="step"><div><h3>Medir con los primeros clientes reales</h3><p class="when">Al lanzar</p><p>Todavía no hay clientes reales. Antes de lanzar conviene medir cuántos empiezan una tarjeta, cuántos llegan a Pagar y dónde se quedan, para decidir con datos qué arreglar primero.</p></div></div>
+</div>
+</section>
+
+<section>
+<h2>Cómo quedó la carga de cambios</h2>
+<div id="bars"></div>
+<p class="note">Cambios publicados en la 1.1.18 por área, contados por commit.</p>
+</section>
+</main>
+<script>
+{
+const d=[['Tarjetas',15],['Menús',8],['Editor',4],['Plantillas',5],['Catálogo',2],['Calidad y pruebas',4],['Campos y nombres',3],['Otros',1]];
+const m=Math.max(...d.map(x=>x[1]));
+document.getElementById('bars').innerHTML=d.map(([k,v])=>`<div class="row"><span>${k}</span><div class="bar"><i style="width:${v/m*100}%"></i></div><em>${v}</em></div>`).join('');
+}
+</script>
+</body>
+</html>
