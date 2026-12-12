@@ -14,7 +14,7 @@ namespace TarjetasPro.Api.Controllers;
 [ApiController]
 [Route("api/admin/reports")]
 [Authorize(Policy = Permissions.CardsManageAll)]
-public class ReportsController(AppDbContext db) : ControllerBase
+public class ReportsController(AppDbContext db, TarjetasPro.Api.Costs.AzureCostService costs) : ControllerBase
 {
     private record Kpi(string Label, object Value, string Type);
     private record Col(string Key, string Label, string Type);
@@ -46,6 +46,52 @@ public class ReportsController(AppDbContext db) : ControllerBase
 
     private IActionResult Out(List<Kpi> kpis, List<Point> series, string seriesType, string seriesTitle, List<Group> groups, List<Col> cols, List<Dictionary<string, object?>> rows)
         => Ok(new { kpis, series, seriesType, seriesTitle, groups, columns = cols, rows });
+
+    /// <summary>
+    /// Gasto de Azure por mes desde que hay datos, junto a lo que entró por pagos de clientes. Solo Super Admin.
+    /// Los montos de Azure van en centavos de dólar (tipo «usd»); los pagos, en centavos de peso (tipo «money»).
+    /// </summary>
+    [HttpGet("azure")]
+    [Authorize(Policy = Permissions.RolesManage)]
+    public async Task<IActionResult> Azure(bool refresh, CancellationToken ct)
+    {
+        var h = await costs.HistoryAsync(refresh, ct);
+        static long Cents(decimal v) => (long)Math.Round(v * 100);
+        var now = DateTime.UtcNow;
+        var thisMonth = new DateOnly(now.Year, now.Month, 1);
+        // Meses sin gasto real (Azure manda filas en cero antes de que hubiera recursos) no cuentan para el inicio ni el promedio.
+        var byMonth = h.Months.GroupBy(m => m.Month).Where(g => g.Sum(x => x.Cost) >= 0.005m).ToDictionary(g => g.Key, g => g.Sum(x => x.Cost));
+        var paid = await db.Payments.AsNoTracking().Where(p => p.Status == PaymentStatus.Paid && p.PaidAt != null)
+            .Select(p => new { p.PaidAt, p.AmountCents }).ToListAsync(ct);
+        var income = paid.GroupBy(p => new DateOnly(p.PaidAt!.Value.Year, p.PaidAt.Value.Month, 1)).ToDictionary(g => g.Key, g => g.Sum(x => (long)x.AmountCents));
+
+        var start = byMonth.Count > 0 ? byMonth.Keys.Min() : thisMonth;
+        var months = new List<DateOnly>();
+        for (var m = start; m <= thisMonth; m = m.AddMonths(1)) months.Add(m);
+        var es = System.Globalization.CultureInfo.GetCultureInfo("es-MX");
+        string Label(DateOnly m) => m.ToDateTime(TimeOnly.MinValue).ToString("MMM yy", es);
+
+        var closed = months.Where(m => m < thisMonth && byMonth.ContainsKey(m)).ToList();
+        var kpis = new List<Kpi>
+        {
+            new("Azure desde siempre", Cents(byMonth.Values.Sum()), "usd"),
+            new("Este mes, hasta hoy", Cents(byMonth.GetValueOrDefault(thisMonth)), "usd"),
+            new("Promedio por mes", closed.Count == 0 ? 0 : Cents(closed.Sum(m => byMonth[m]) / closed.Count), "usd"),
+            new("Pagos de clientes desde siempre", income.Values.Sum(), "money"),
+        };
+        var series = months.Select(m => new Point(Label(m), Cents(byMonth.GetValueOrDefault(m)))).ToList();
+        var groups = new List<Group>
+        {
+            new("Por servicio, desde siempre", "usd", h.Months.GroupBy(m => m.Service).Select(g => new Point(g.Key, Cents(g.Sum(x => x.Cost)))).Where(p => p.Value > 0).OrderByDescending(p => p.Value).ToList()),
+        };
+        var cols = new List<Col> { new("mes", "Mes", "text"), new("azure", "Azure", "usd"), new("pagos", "Pagos de clientes", "money"), new("estado", "Estado", "text") };
+        var rows = months.AsEnumerable().Reverse().Select(m => new Dictionary<string, object?>
+        {
+            ["mes"] = m.ToDateTime(TimeOnly.MinValue).ToString("MMMM yyyy", es), ["azure"] = Cents(byMonth.GetValueOrDefault(m)),
+            ["pagos"] = income.GetValueOrDefault(m), ["estado"] = m == thisMonth ? "En curso" : "Cerrado",
+        }).ToList();
+        return Ok(new { kpis, series, seriesType = "usd", seriesTitle = "Gasto de Azure", groups, columns = cols, rows, updatedAt = h.UpdatedAt, note = h.Error ?? (h.Configured ? null : "Falta Costs:SubscriptionId en la configuración de la API.") });
+    }
 
     [HttpGet("{kind}")]
     public async Task<IActionResult> Get(string kind, string? from, string? to, CancellationToken ct)

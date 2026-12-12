@@ -31,6 +31,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Testimonial> Testimonials => Set<Testimonial>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
+    public DbSet<AzureCostMonth> AzureCostMonths => Set<AzureCostMonth>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -45,6 +46,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(a => a.Detail).HasMaxLength(500);
             e.Property(a => a.Ip).HasMaxLength(45);
             e.HasIndex(a => a.At);
+        });
+        builder.Entity<AzureCostMonth>(e =>
+        {
+            e.Property(x => x.Service).HasMaxLength(AzureCostMonth.ServiceMax);
+            e.Property(x => x.Currency).HasMaxLength(8);
+            e.Property(x => x.Cost).HasPrecision(18, 4);
+            e.HasIndex(x => new { x.Month, x.Service }).IsUnique();
         });
         builder.Entity<ErrorLog>(e =>
         {
