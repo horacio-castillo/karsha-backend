@@ -252,5 +252,34 @@ public static partial class ProfessionThemes
 
     /// <summary>Profesión y categoría del giro elegido (para los datos de ejemplo), o las de la plantilla.</summary>
     public static (string? Profession, string? Category) SampleKey(Template t, CardTheme? theme) =>
-        IsDesign(t.Code) ? GiroFor(theme?.Giro) is { } g ? (g.Profession, g.Category) : (null, null) : (t.Profession, t.Category);
+        !IsDesign(t.Code) ? (t.Profession, t.Category)
+        : GiroFor(theme?.Giro) is { } g ? (g.Profession, g.Category)
+        : SampleOf.TryGetValue(t.Code, out var s) ? (s.Profession, null) : (null, null);
+
+    /// <summary>
+    /// Ejemplo de cada diseño cuando aún no hay giro: un oficio y su foto, para que la galería no diga
+    /// «Ana López · Diseñadora UX» en todas y cada diseño se vea con foto (luego el cliente sube la suya o la quita).
+    /// </summary>
+    private static readonly Dictionary<string, (string Profession, string Photo)> SampleOf = new()
+    {
+        ["d-foto-portada"] = ("Arquitecto / Ingeniero", "giros/arquitecto-b.jpg"), ["d-foto-ventana"] = ("Estilista / Maquillista", "giros/estilista-b.jpg"),
+        ["d-foto-fondo"] = ("Fotógrafo / Video", "giros/fotografo-b.jpg"), ["d-foto-franja"] = ("Mecánico / Taller", "giros/mecanico-b.jpg"),
+        ["d-foto-editorial"] = ("Abogado / Notario", "giros/abogado-b.jpg"), ["d-foto-flotante"] = ("Masajista / Spa", "giros/spa-b.jpg"),
+        ["d-retrato"] = ("Médico / Doctor", "giros/doctor-b.jpg"), ["d-cartel"] = ("Cafetería", "comida/capuchino.jpg"),
+        ["d-elegante"] = ("Dermatólogo / Dermatóloga", "giros/dermatologo-a.jpg"), ["d-audaz"] = ("Entrenador personal / Gym", "giros/gym-a.jpg"),
+        ["d-burbujas"] = ("Pediatra", "giros/pediatra-a.jpg"), ["d-festiva"] = ("Manicurista / Uñas", "giros/unas-a.jpg"),
+        ["d-tarjeta"] = ("Dentista", "giros/dentista-a.jpg"), ["d-oficio"] = ("Plomero", "giros/plomero-a.jpg"),
+        ["d-perfil"] = ("Nutriólogo / Nutrióloga", "giros/nutriologo-a.jpg"), ["d-pildoras"] = ("Cosmetóloga / Faciales", "giros/cosmetologa-a.jpg"),
+        ["d-cercana"] = ("Psicólogo / Terapeuta", "giros/psicologo-a.jpg"), ["d-consejo"] = ("Contador / Asesor fiscal", "giros/contador-a.jpg"),
+        ["d-dossier"] = ("Agente inmobiliario", "giros/inmobiliario-a.jpg"), ["d-editorial"] = ("Oftalmólogo / Optometrista", "giros/optometrista-a.jpg"),
+        ["d-formal"] = ("Ginecólogo / Ginecóloga", "giros/ginecologo-a.jpg"), ["d-lineas"] = ("Electricista", "giros/electricista-a.jpg"),
+        ["d-membrete"] = ("Asesor financiero", "giros/contador-b.jpg"), ["d-atelier"] = ("Fisioterapeuta", "giros/fisioterapeuta-a.jpg"),
+    };
+
+    /// <summary>Foto de ejemplo (ruta dentro de /gfx) para las miniaturas y vistas previas sin datos del cliente.
+    /// Con giro, una foto de ese giro; sin giro, la del oficio de ejemplo del diseño.</summary>
+    public static string? SamplePhoto(Template t, CardTheme? theme) =>
+        !IsDesign(t.Code) ? null
+        : GiroFor(theme?.Giro) is { } g ? g.Scenes.Skip(1).FirstOrDefault() ?? g.Scenes.FirstOrDefault()
+        : SampleOf.TryGetValue(t.Code, out var s) ? s.Photo : null;
 }

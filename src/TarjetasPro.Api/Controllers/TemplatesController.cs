@@ -100,7 +100,9 @@ public class TemplatesController(AppDbContext db, IWebHostEnvironment env) : Con
     private static IReadOnlyDictionary<string, string> SampleFor(TarjetasPro.Domain.Entities.Template t, CardTheme? theme = null)
     {
         var (profession, category) = ProfessionThemes.SampleKey(t, theme);
-        return SampleFor(profession, category);
+        var sample = SampleFor(profession, category);
+        // Con foto de ejemplo del oficio: cada diseño se ve completo y el cliente decide si pone la suya.
+        return ProfessionThemes.SamplePhoto(t, theme) is { } photo ? new Dictionary<string, string>(sample) { ["foto"] = "/gfx/" + photo } : sample;
     }
 
     /// <summary>Tema de la galería que llega en la URL de una vista previa (?giro=&amp;palette=&amp;scene=).</summary>
