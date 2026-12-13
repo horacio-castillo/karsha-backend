@@ -188,11 +188,7 @@ public static partial class ProfessionThemes
         if (doomed.Count == 0) { await db.SaveChangesAsync(); return; }
 
         var fallback = all.First(r => r.Code == Designs[0].Code).Id;
-<<<<<<< Updated upstream
         // IgnoreQueryFilters: también las borradas (siguen en la tabla y bloquean el borrado de la plantilla).
-=======
-        // Incluye las que están en la papelera (filtro IsDeleted): también apuntan a la plantilla y bloquearían el borrado.
->>>>>>> Stashed changes
         await db.Cards.IgnoreQueryFilters().Where(c => doomed.Contains(c.TemplateId)).ExecuteUpdateAsync(s => s.SetProperty(c => c.TemplateId, fallback));
         await db.Invitations.IgnoreQueryFilters().Where(i => doomed.Contains(i.TemplateId)).ExecuteUpdateAsync(s => s.SetProperty(i => i.TemplateId, fallback));
         db.Templates.RemoveRange(all.Where(r => doomed.Contains(r.Id)));

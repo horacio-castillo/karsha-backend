@@ -214,15 +214,9 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
         if (string.IsNullOrWhiteSpace(planName))
             planName = item.Product == Products.Invitations && plan == InvitationPlans.Premium ? "Premium" : plan.ToString();
         var session = await provider.CreateCheckoutAsync(new CheckoutRequest(
-<<<<<<< Updated upstream
             payment.Id, $"{label}: {item.Title} · Plan {planName}", payment.AmountCents, payment.Currency, email,
-            SuccessUrl: $"{PublicUrl}/pago/exito?payment={payment.Id}",
-            CancelUrl: $"{PublicUrl}/{(item.Product == Products.Invitations ? "invitaciones" : "dashboard")}"), ct);
-=======
-            payment.Id, $"{label}: {item.Title} · Plan {plan}", payment.AmountCents, payment.Currency, email,
             SuccessUrl: successUrl ?? $"{PublicUrl}/pago/exito?payment={payment.Id}",
             CancelUrl: cancelUrl ?? $"{PublicUrl}/{(item.Product == Products.Invitations ? "invitaciones" : "dashboard")}"), ct);
->>>>>>> Stashed changes
 
         payment.ProviderSessionId = session.Id;
         await db.SaveChangesAsync(ct);
