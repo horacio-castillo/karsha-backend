@@ -4,8 +4,8 @@ using SkiaSharp;
 namespace TarjetasPro.Api;
 
 /// <summary>
-/// Imagen para compartir (1200×630) de una tarjeta sin foto ni logo: nombre, puesto, enlace y QR.
-/// Antes salía el logo genérico de KARSHA; así en WhatsApp se ve de quién es la tarjeta.
+/// Imagen para compartir (1200×630): nombre, puesto y enlace a la izquierda; a la derecha la foto (o logo) de la tarjeta
+/// y, si no tiene, el QR. Antes se mandaba la foto subida tal cual y en WhatsApp salía recortada o con bordes vacíos.
 /// La letra va incluida (Assets/fonts, Inter, licencia OFL) porque el servidor Linux de Azure no trae fuentes.
 /// </summary>
 public static class OgCardImage
@@ -21,7 +21,7 @@ public static class OgCardImage
     private static readonly SKColor Mute = SKColor.Parse("#b9c3cf");
     private static readonly SKColor Accent = SKColor.Parse("#7cc4ff");
 
-    public static byte[] Render(string name, string? role, string url)
+    public static byte[] Render(string name, string? role, string url, byte[]? photo = null)
     {
         using var surface = SKSurface.Create(new SKImageInfo(W, H));
         var c = surface.Canvas;
@@ -70,6 +70,9 @@ public static class OgCardImage
         using (var uf = new SKFont(Bold.Value, 32))
             c.DrawText(Fit(host, uf, textMax), left, H - 80, SKTextAlign.Left, uf, accent);
 
+        using var pic = Decode(photo);
+        if (pic is not null && pic.Width > 0 && pic.Height > 0) { DrawPhoto(c, pic); return Encode(surface); }
+
         // QR en una tarjeta blanca: se puede escanear directo desde la vista previa.
         const float box = 320, bx = W - 80 - box, by = (H - box) / 2;
         using (var card = new SKPaint { IsAntialias = true, Color = SKColors.White })
@@ -80,9 +83,60 @@ public static class OgCardImage
         using (var img = SKImage.FromBitmap(qr))
             c.DrawImage(img, new SKRect(bx + 24, by + 24, bx + box - 24, by + box - 24), new SKSamplingOptions(SKFilterMode.Nearest));
 
+        return Encode(surface);
+    }
+
+    /// <summary>Lee la foto; si viene dañada o en un formato que Skia no entiende, null (y sale el QR).</summary>
+    private static SKBitmap? Decode(byte[]? photo)
+    {
+        if (photo is not { Length: > 0 }) return null;
+        try { return SKBitmap.Decode(photo); } catch (ArgumentException) { return null; }
+    }
+
+    private static byte[] Encode(SKSurface surface)
+    {
         using var snap = surface.Snapshot();
         using var jpg = snap.Encode(SKEncodedImageFormat.Jpeg, 88);
         return jpg.ToArray();
+    }
+
+    /// <summary>
+    /// Foto en un cuadro redondeado a la derecha. Una foto casi cuadrada o vertical (retrato) llena el cuadro;
+    /// una muy ancha o muy alta (logo, portada) entra completa sobre blanco para no cortarla.
+    /// </summary>
+    private static void DrawPhoto(SKCanvas c, SKBitmap pic)
+    {
+        const float box = 400, bx = W - 70 - box, by = (H - box) / 2, r = 36;
+        var rect = new SKRect(bx, by, bx + box, by + box);
+        var ratio = (float)pic.Width / pic.Height;
+        var fill = ratio is >= 0.6f and <= 1.4f;
+
+        using (var shadow = new SKPaint { IsAntialias = true, Color = SKColors.Black.WithAlpha(110), MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 24) })
+            c.DrawRoundRect(bx, by + 14, box, box, r, r, shadow);
+        c.Save();
+        using (var clip = new SKRoundRect(rect, r, r)) c.ClipRoundRect(clip, SKClipOperation.Intersect, true);
+        c.Clear(SKColors.White);
+        SKRect src;
+        SKRect dst = rect;
+        if (fill)
+        {
+            // Recorte al centro, un poco cargado hacia arriba para no cortar la cara.
+            var side = Math.Min(pic.Width, pic.Height);
+            var sx = (pic.Width - side) / 2f;
+            var sy = (pic.Height - side) * 0.3f;
+            src = new SKRect(sx, sy, sx + side, sy + side);
+        }
+        else
+        {
+            src = new SKRect(0, 0, pic.Width, pic.Height);
+            const float pad = 36;
+            var inner = box - pad * 2;
+            var (w, h) = ratio > 1 ? (inner, inner / ratio) : (inner * ratio, inner);
+            dst = new SKRect(bx + (box - w) / 2, by + (box - h) / 2, bx + (box + w) / 2, by + (box + h) / 2);
+        }
+        using (var img = SKImage.FromBitmap(pic))
+            c.DrawImage(img, src, dst, new SKSamplingOptions(SKCubicResampler.Mitchell));
+        c.Restore();
     }
 
     private static void DrawSpaced(SKCanvas c, string text, float x, float y, SKFont f, SKPaint p, float spacing)

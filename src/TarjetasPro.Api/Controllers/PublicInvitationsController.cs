@@ -25,6 +25,7 @@ public class PublicInvitationsController(AppDbContext db) : ControllerBase
     private string ApiBase => $"{Request.Scheme}://{Request.Host}";
 
     [HttpGet("{slug}")]
+    [EnableRateLimiting("public-read")]
     public async Task<IActionResult> Get(string slug, [FromQuery(Name = "g")] string? token)
     {
         var inv = await Load(slug);

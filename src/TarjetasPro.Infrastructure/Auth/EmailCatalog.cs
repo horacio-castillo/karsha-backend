@@ -201,6 +201,16 @@ public static class EmailCatalog
         P($"Para editarla cuando quieras, entra con este correo en <a href=\"{E(loginUrl)}\" style=\"color:#0369a1\">{E(loginUrl)}</a> y usa «Olvidé mi contraseña» para crear la tuya.", "0"),
         icon: "users");
 
+    public static string PayLink(string fullName, string cardTitle, int cents, string payUrl, string product = Products.Cards) => EmailTemplate.Render(
+        $"Tu link para pagar {Money(cents)}.",
+        "Tu link de pago",
+        P($"Hola <b>{E(fullName)}</b>, tu asesor ya armó <b>{E(cardTitle)}</b>. Se publica en cuanto pagues.") +
+        P("Puedes pagar con tarjeta de débito o crédito, o generar una ficha para pagar en efectivo en OXXO.", "0"),
+        "Pagar ahora", payUrl,
+        P($"Si el botón no abre, copia este enlace: <a href=\"{E(payUrl)}\" style=\"color:#0369a1\">{E(payUrl)}</a>", "0"),
+        detailsHtml: Rows((ProductKind.Of(product).Cap, cardTitle), ("Monto a pagar", Money(cents))),
+        icon: "card", invitation: product == Products.Invitations);
+
     /// <summary>Lista para el panel: cada correo con su asunto, cuándo se manda y el HTML con datos de ejemplo.</summary>
     public static IEnumerable<object> Samples(string publicUrl)
     {
@@ -227,6 +237,7 @@ public static class EmailCatalog
             S("wrapped-listo", "Invitación", "Ya puedes armar tu Wrapped", "Ya puedes armar tu Wrapped · KARSHA", "El día después del evento, si la invitación tiene el Álbum digital.", WrappedReady("María Pérez", "Boda de Ana y Luis", 128, link)),
             S("vencida-inv", "Invitación", "Invitación vencida", "Tu invitación se cerró · KARSHA", "Cuando termina el tiempo de la invitación y su enlace se cierra.", Expired("María Pérez", "Boda de Ana y Luis", link, Products.Invitations)),
             S("suspendida", "Tarjeta", "Cuenta o tarjeta suspendida", "Suspendimos tu tarjeta · KARSHA", "Cuando el Admin suspende una tarjeta o desactiva una cuenta.", Suspended("María Pérez", "tu tarjeta " + card, link)),
+            S("link-pago", "Venta asistida", "Link de pago", "Tu link de pago · KARSHA", "Cuando el Admin manda por correo el link para pagar una venta asistida.", PayLink("María Pérez", card, 80000, link)),
             S("venta-asistida", "Venta asistida", "Tarjeta creada por tu asesor", "Tu tarjeta ya está lista · KARSHA", "En una venta asistida, si el cliente tiene correo propio.", AssistedSale("María Pérez", card, link, publicUrl + "/login", true, "KR-2026-000021")),
         ];
     }

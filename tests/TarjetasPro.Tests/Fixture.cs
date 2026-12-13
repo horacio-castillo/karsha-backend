@@ -23,6 +23,8 @@ public class FakeProvider : IPaymentProvider
         Task.FromResult(new CheckoutSession($"cs_{r.PaymentId:N}", "https://checkout.test/" + r.PaymentId));
     public Task<bool> IsPaidAsync(string sessionId, CancellationToken ct = default) => Task.FromResult(Paid);
     public Task<PaymentDetails?> GetDetailsAsync(string sessionId, CancellationToken ct = default) => Task.FromResult(Details);
+    public Task<OxxoVoucher> CreateOxxoAsync(OxxoRequest r, CancellationToken ct = default) =>
+        Task.FromResult(new OxxoVoucher($"pi_{r.PaymentId:N}", "93001234567890", "https://voucher.test/" + r.PaymentId, DateTime.UtcNow.AddDays(3)));
 }
 
 /// <summary>Correo falso: las pruebas no mandan nada.</summary>

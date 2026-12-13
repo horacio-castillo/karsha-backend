@@ -538,7 +538,9 @@ public class AdminController(AppDbContext db, DriveStorageService drive, IOption
     [HttpPost("sales")]
     public async Task<IActionResult> Sale(SaleRequest r)
     {
-        var method = NormMethod(r.Method);
+        // «online»: el cliente paga después con link de pago o ficha OXXO; aquí no se registra cobro.
+        var online = string.Equals(r.Method, "online", StringComparison.OrdinalIgnoreCase);
+        var method = online ? "online" : NormMethod(r.Method);
         if (method is null) return BadRequest(new { errors = new[] { "Elige cómo pagó: efectivo, transferencia u otro." } });
         if (!Enum.IsDefined(r.Plan)) return BadRequest(new { errors = new[] { "Plan no válido." } });
         var template = await db.Templates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == r.TemplateId && t.IsActive);
@@ -594,6 +596,15 @@ public class AdminController(AppDbContext db, DriveStorageService drive, IOption
         await db.SaveChangesAsync();
 
         // 3) Cobro.
+        if (online)
+        {
+            var quote = await payService.QuoteAsync(customer.Id, card.Id, r.Plan, null);
+            return Ok(new
+            {
+                customerId = customer.Id, customerName = customer.FullName, product = card.Product,
+                charge = new { paymentId = (Guid?)null, cardId = card.Id, slug = card.Slug, status = "Pending", method = "En línea", amountCents = quote.FinalCents, folio = (string?)null, periodEnd = (DateTime?)null },
+            });
+        }
         var amount = r.AmountCents ?? await PlanCatalog.PriceAsync(db, r.Plan, template.Product);
         var pay = await payService.RegisterManualAsync(card, r.Plan, amount, method, r.Paid, sendEmails: false);
         var res = await ChargeResult(pay.Id, card.Id);

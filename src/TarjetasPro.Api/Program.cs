@@ -51,7 +51,8 @@ builder.Services.AddHostedService<TarjetasPro.Api.Storage.UploadSyncService>();
 builder.Services.AddHttpClient(nameof(TarjetasPro.Api.Costs.AzureCostService), c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddSingleton<TarjetasPro.Api.Costs.AzureCostService>();
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
-    p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
+    p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()
+        .WithExposedHeaders("Retry-After"))); // la página pública lo lee para saber cuándo reintentar
 
 builder.Services.AddRateLimiter(o =>
 {
@@ -76,6 +77,11 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("album", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(10) }));
+    // Abrir una tarjeta, invitación o álbum: en un salón todos los invitados comparten el wifi (misma IP) y la abren a la vez.
+    // Va en su propio cupo, más alto, para que leer no se coma el de confirmar/visitas ni muestre la invitación como caída.
+    o.AddPolicy("public-read", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 600, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("public", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));

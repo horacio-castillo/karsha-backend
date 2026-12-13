@@ -13,6 +13,15 @@ public static class StripeWebhook
     public static WebhookResult Parse(string json, string signatureHeader, string secret)
     {
         var ev = EventUtility.ConstructEvent(json, signatureHeader, secret, throwOnApiVersionMismatch: false);
+        // Fichas OXXO generadas por el Admin (sin Checkout): llegan como PaymentIntent. Los de Checkout no se encuentran por este id y se ignoran.
+        if (ev.Data.Object is PaymentIntent pi)
+            return ev.Type switch
+            {
+                "payment_intent.succeeded" => new(WebhookOutcome.Paid, pi.Id),
+                "payment_intent.payment_failed" => new(WebhookOutcome.Failed, pi.Id),
+                "payment_intent.canceled" => new(WebhookOutcome.Expired, pi.Id),
+                _ => new(WebhookOutcome.Ignored, pi.Id),
+            };
         if (ev.Data.Object is not Session session) return new(WebhookOutcome.Ignored, null);
 
         return ev.Type switch

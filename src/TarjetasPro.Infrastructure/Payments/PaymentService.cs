@@ -165,7 +165,9 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
         return new(session.Url, null);
     }
 
-    public async Task<CheckoutResult> CreateCheckoutAsync(Guid userId, string email, Guid cardId, CardPlan? requested, string? couponCode = null, CancellationToken ct = default, bool allowReuse = false, bool monthly = false)
+    /// <param name="successUrl">A dónde regresa al pagar (por defecto «/pago/exito», que pide sesión). El link de pago usa su propia página pública.</param>
+    public async Task<CheckoutResult> CreateCheckoutAsync(Guid userId, string email, Guid cardId, CardPlan? requested, string? couponCode = null, CancellationToken ct = default, bool allowReuse = false, bool monthly = false,
+        string? successUrl = null, string? cancelUrl = null)
     {
         var q = await QuoteAsync(userId, cardId, requested, couponCode, ct, allowReuse, monthly);
         if (q.Error is not null) return new(null, q.Error);
@@ -194,7 +196,7 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
         if (free)
         {
             await ApplyPaidAsync(payment.Id, ct);
-            return new($"{PublicUrl}/pago/exito?payment={payment.Id}", null);
+            return new(successUrl ?? $"{PublicUrl}/pago/exito?payment={payment.Id}", null);
         }
 
         // Lo que el cliente ve en la pantalla de cobro: «Invitación digital: XV años Regina · Plan Media».
@@ -212,13 +214,84 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
         if (string.IsNullOrWhiteSpace(planName))
             planName = item.Product == Products.Invitations && plan == InvitationPlans.Premium ? "Premium" : plan.ToString();
         var session = await provider.CreateCheckoutAsync(new CheckoutRequest(
+<<<<<<< Updated upstream
             payment.Id, $"{label}: {item.Title} · Plan {planName}", payment.AmountCents, payment.Currency, email,
             SuccessUrl: $"{PublicUrl}/pago/exito?payment={payment.Id}",
             CancelUrl: $"{PublicUrl}/{(item.Product == Products.Invitations ? "invitaciones" : "dashboard")}"), ct);
+=======
+            payment.Id, $"{label}: {item.Title} · Plan {plan}", payment.AmountCents, payment.Currency, email,
+            SuccessUrl: successUrl ?? $"{PublicUrl}/pago/exito?payment={payment.Id}",
+            CancelUrl: cancelUrl ?? $"{PublicUrl}/{(item.Product == Products.Invitations ? "invitaciones" : "dashboard")}"), ct);
+>>>>>>> Stashed changes
 
         payment.ProviderSessionId = session.Id;
         await db.SaveChangesAsync(ct);
         return new(session.Url, null);
+    }
+
+    private static string Label(string product) => product switch
+    {
+        Products.Invitations => "Invitación digital",
+        Products.Menu => "Menú digital",
+        Products.Catalog => "Catálogo en línea",
+        _ => "Tarjeta digital",
+    };
+
+    /// <summary>
+    /// Venta asistida: el Admin genera la ficha OXXO a nombre del dueño de la tarjeta, sin que él pase por la pantalla de cobro.
+    /// El precio sale del catálogo (igual que en línea). Al pagar en tienda llega el webhook y la tarjeta se publica sola.
+    /// </summary>
+    public async Task<(Payment? Payment, string? Error)> CreateOxxoAsync(Guid cardId, CardPlan? requested, CancellationToken ct = default)
+    {
+        var owner = await db.Cards.AsNoTracking().Where(c => c.Id == cardId).Select(c => (Guid?)c.UserId).FirstOrDefaultAsync(ct)
+            ?? await db.Invitations.AsNoTracking().Where(i => i.Id == cardId).Select(i => (Guid?)i.UserId).FirstOrDefaultAsync(ct);
+        if (owner is null) return (null, "Tarjeta no encontrada.");
+        var q = await QuoteAsync(owner.Value, cardId, requested, null, ct);
+        if (q.Error is not null) return (null, q.Error);
+        if (q.FinalCents < 1000) return (null, "OXXO cobra mínimo $10 MXN. Registra este cobro a mano.");
+        var who = await db.Users.AsNoTracking().Where(u => u.Id == owner).Select(u => new { u.FullName, u.Email }).FirstAsync(ct);
+
+        var payment = new Payment
+        {
+            CardId = q.Item!.Id, Product = q.Item.Product, UserId = owner.Value, CardTitle = q.Item.Title,
+            Provider = provider.Name, Plan = q.Plan, AmountCents = q.FinalCents, Currency = _opt.Currency,
+            Months = await PlanMonthsAsync(q.Item.Product, q.Plan, ct),
+        };
+        db.Payments.Add(payment);
+        await db.SaveChangesAsync(ct);
+        try
+        {
+            var v = await provider.CreateOxxoAsync(new OxxoRequest(payment.Id, $"{Label(q.Item.Product)}: {q.Item.Title} · Plan {q.Plan}",
+                payment.AmountCents, payment.Currency, string.IsNullOrWhiteSpace(who.FullName) ? "Cliente KARSHA" : who.FullName, who.Email ?? ""), ct);
+            payment.ProviderSessionId = v.Id; payment.MethodType = "oxxo"; payment.MethodLabel = "OXXO";
+            payment.OxxoReference = v.Reference; payment.VoucherUrl = v.VoucherUrl; payment.VoucherExpiresAt = v.ExpiresAt;
+            await db.SaveChangesAsync(ct);
+            return (payment, null);
+        }
+        catch (Exception ex)
+        {
+            payment.Status = PaymentStatus.Failed;
+            await db.SaveChangesAsync(ct);
+            return (null, "No se pudo generar la ficha de OXXO: " + ex.Message);
+        }
+    }
+
+    /// <summary>Respaldo del webhook para el link de pago: revisa con el proveedor los cobros pendientes recientes de la tarjeta.</summary>
+    public async Task ConfirmPendingAsync(Guid cardId, CancellationToken ct = default)
+    {
+        var pending = await db.Payments.AsNoTracking()
+            .Where(p => p.CardId == cardId && p.Status == PaymentStatus.Pending && p.ProviderSessionId != null && p.Provider == provider.Name)
+            .OrderByDescending(p => p.CreatedAt).Take(3).Select(p => new { p.Id, p.ProviderSessionId }).ToListAsync(ct);
+        foreach (var p in pending)
+        {
+            try
+            {
+                if (!await provider.IsPaidAsync(p.ProviderSessionId!, ct)) continue;
+                await ApplyPaidAsync(p.Id, ct);
+                await SaveDetailsAsync(p.Id, ct);
+            }
+            catch (Exception) { /* el webhook lo confirmará después */ }
+        }
     }
 
     /// <summary>Consulta al proveedor y, si ya se pagó, activa la tarjeta. Sirve de respaldo cuando el webhook tarda.</summary>

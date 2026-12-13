@@ -96,6 +96,18 @@ public class NotificationService(AppDbContext db, IEmailSender email, IConfigura
     public Task SuspendedAsync(Guid userId, string what) =>
         SendAsync(userId, n => EmailCatalog.Suspended(n, what, SupportUrl), $"Suspendimos {what} · KARSHA");
 
+    /// <summary>Venta asistida: el link para pagar en línea (tarjeta u OXXO). Verdadero si el correo salió.</summary>
+    public Task<bool> PayLinkAsync(Guid userId, string cardTitle, int cents, string payUrl, string product) =>
+        SendAsync(userId, n => EmailCatalog.PayLink(n, cardTitle, cents, payUrl, product), $"Tu link de pago · KARSHA");
+
+    /// <summary>Venta asistida: manda la ficha OXXO que generó el Admin. Verdadero si el correo salió.</summary>
+    public async Task<bool> OxxoVoucherAsync(Guid paymentId)
+    {
+        var p = await db.Payments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == paymentId);
+        if (p is null) return false;
+        return await SendAsync(p.UserId, n => EmailCatalog.CashPending(n, p.CardTitle, p.AmountCents, p.OxxoReference, p.VoucherUrl, p.VoucherExpiresAt, $"{PublicUrl}/pagos", p.Product), "Tu ficha de pago OXXO · KARSHA");
+    }
+
     public Task AssistedSaleAsync(Guid userId, string cardTitle, string slug, bool paid, string? folio) =>
         SendAsync(userId, n => EmailCatalog.AssistedSale(n, cardTitle, $"{PublicUrl}/{slug}", $"{PublicUrl}/login", paid, folio), "Tu tarjeta ya está lista · KARSHA");
 

@@ -32,7 +32,7 @@ public class AlbumController(AppDbContext db, IConfiguration config, IWebHostEnv
 
     /// <summary>Lo que ve el invitado al escanear: el nombre del evento y si el álbum recibe fotos.</summary>
     [HttpGet("{slug}")]
-    [EnableRateLimiting("public")]
+    [EnableRateLimiting("public-read")]
     public async Task<IActionResult> Info(string slug, [FromQuery(Name = "g")] string? token)
     {
         var inv = await LoadPublic(slug);

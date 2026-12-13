@@ -38,6 +38,7 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
     }
 
     [HttpGet("{slug}")]
+    [EnableRateLimiting("public-read")]
     public async Task<IActionResult> Get(string slug)
     {
         var loaded = await Load(slug);
@@ -251,12 +252,12 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
         var (card, data) = loaded.Value;
         var meta = BuildPublic(card, data, "");
         var url = $"{PublicUrl}/{card.Slug}";
-        // WhatsApp solo muestra imágenes por https y livianas: las fotos subidas van reducidas (og.jpg); sin foto ni logo se genera una con nombre, puesto y QR.
-        var generated = meta.ImageUrl is null;
-        var image = generated ? $"{ApiBase}/api/public/{card.Slug}/og.jpg?v={Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes($"g2|{meta.Name}|{meta.Title}")))[..10]}"
-            : meta.ImageUrl.StartsWith(ApiBase + "/uploads/", StringComparison.Ordinal)
-                ? $"{ApiBase}/api/public/{card.Slug}/og.jpg?v={Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(meta.ImageUrl)))[..10]}"
-                : meta.ImageUrl;
+        // WhatsApp solo muestra imágenes por https y livianas. Se genera una imagen 1200×630 (og.jpg) con nombre, puesto,
+        // enlace y la foto que subió el cliente (o el QR si no subió ninguna). Las fotos de ejemplo de los diseños se mandan tal cual.
+        var generated = meta.ImageUrl is null || meta.ImageUrl.StartsWith(ApiBase + "/uploads/", StringComparison.Ordinal);
+        var image = generated
+            ? $"{ApiBase}/api/public/{card.Slug}/og.jpg?v={Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes($"g3|{meta.Name}|{meta.Title}|{meta.ImageUrl}")))[..10]}"
+            : meta.ImageUrl!;
         if (image.StartsWith("http://", StringComparison.Ordinal) && !Request.Host.Host.Contains("localhost")) image = "https://" + image[7..];
 
         static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
@@ -283,23 +284,27 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
         return Content(html, "text/html; charset=utf-8");
     }
 
-    /// <summary>Foto de la tarjeta reducida a JPG (máx. 600 px) para la vista previa de WhatsApp, que ignora imágenes pesadas.</summary>
+    /// <summary>Imagen para la vista previa de WhatsApp (1200×630, JPG liviano): nombre, puesto, enlace y la foto del cliente o el QR.</summary>
     [HttpGet("{slug}/og.jpg")]
     public async Task<IActionResult> OgImage(string slug, [FromServices] TarjetasPro.Infrastructure.Storage.DriveLinkService drive, CancellationToken ct)
     {
         var loaded = await Load(slug);
-        var src = loaded is null ? null : BuildPublic(loaded.Value.Card, loaded.Value.Data, "").ImageUrl;
-        if (loaded is not null && src is null)
-        {
-            // Sin foto ni logo: imagen con nombre, puesto, enlace y QR de la tarjeta.
-            var meta = BuildPublic(loaded.Value.Card, loaded.Value.Data, "");
-            var role = meta.Title.Length > meta.Name.Length + 3 && meta.Title.StartsWith(meta.Name + " — ", StringComparison.Ordinal) ? meta.Title[(meta.Name.Length + 3)..] : null;
-            Response.Headers.CacheControl = "public, max-age=86400";
-            return File(OgCardImage.Render(meta.Name, role, $"{PublicUrl}/{loaded.Value.Card.Slug}"), "image/jpeg");
-        }
-        var name = src is not null && src.StartsWith(ApiBase + "/uploads/", StringComparison.Ordinal) ? Path.GetFileName(src.Split('?')[0]) : null;
-        if (name is null) return Redirect($"{ApiBase}/gfx/karsha-og.png");
+        if (loaded is null) return Redirect($"{ApiBase}/gfx/karsha-og.png");
+        var meta = BuildPublic(loaded.Value.Card, loaded.Value.Data, "");
+        var src = meta.ImageUrl;
+        // Fotos de ejemplo de los diseños (no subidas por el cliente): se mandan tal cual, como en Share.
+        if (src is not null && !src.StartsWith(ApiBase + "/uploads/", StringComparison.Ordinal)) return Redirect(src);
 
+        // Imagen con nombre, puesto y enlace; a la derecha la foto del cliente o, si no hay o no se puede leer, el QR.
+        var role = meta.Title.Length > meta.Name.Length + 3 && meta.Title.StartsWith(meta.Name + " — ", StringComparison.Ordinal) ? meta.Title[(meta.Name.Length + 3)..] : null;
+        var photo = src is null ? null : await ReadUpload(Path.GetFileName(src.Split('?')[0]), drive, ct);
+        Response.Headers.CacheControl = "public, max-age=86400";
+        return File(OgCardImage.Render(meta.Name, role, $"{PublicUrl}/{loaded.Value.Card.Slug}", photo), "image/jpeg");
+    }
+
+    /// <summary>Bytes de una imagen subida (disco o Google Drive); null si no existe o pesa demasiado.</summary>
+    private async Task<byte[]?> ReadUpload(string name, TarjetasPro.Infrastructure.Storage.DriveLinkService drive, CancellationToken ct)
+    {
         byte[]? bytes = null;
         var m = System.Text.RegularExpressions.Regex.Match(name, @"^drive-([\w-]{10,100})\.(jpg|png|webp)$");
         if (m.Success)
@@ -307,24 +312,11 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
             var file = await drive.OpenAsync(m.Groups[1].Value, ct);
             if (file is not null) { await using var s = file.Value.Stream; using var ms = new MemoryStream(); await s.CopyToAsync(ms, ct); bytes = ms.ToArray(); }
         }
-        else
+        else if (!name.Contains("..") && name.Length > 0)
         {
             bytes = await store.ReadAsync(name, 15_000_000, ct);
         }
-        if (bytes is null || bytes.Length > 15_000_000) return Redirect(src!);
-
-        using var original = SkiaSharp.SKBitmap.Decode(bytes);
-        if (original is null) return Redirect(src!);
-        var scale = Math.Min(1.0, 600.0 / Math.Max(original.Width, original.Height));
-        var info = new SkiaSharp.SKImageInfo(Math.Max(1, (int)(original.Width * scale)), Math.Max(1, (int)(original.Height * scale)));
-        using var surface = SkiaSharp.SKSurface.Create(info);
-        surface.Canvas.Clear(SkiaSharp.SKColors.White); // JPG no tiene transparencia: fondo blanco
-        using (var img = SkiaSharp.SKImage.FromBitmap(original))
-            surface.Canvas.DrawImage(img, new SkiaSharp.SKRect(0, 0, info.Width, info.Height), new SkiaSharp.SKSamplingOptions(SkiaSharp.SKCubicResampler.Mitchell));
-        using var snap = surface.Snapshot();
-        using var jpg = snap.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 82);
-        Response.Headers.CacheControl = "public, max-age=86400";
-        return File(jpg.ToArray(), "image/jpeg");
+        return bytes is null || bytes.Length > 15_000_000 ? null : bytes;
     }
 
     private async Task<(Card Card, Dictionary<string, string> Data)?> Load(string slug)
@@ -371,6 +363,7 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
         var els = doc.Els.Where(e => !e.Hidden && e.Opacity > 0.2).ToList();
         var image = els.Where(e => e.Type == "image" && !string.IsNullOrWhiteSpace(e.Src))
             .OrderByDescending(e => e.Src!.Contains("/uploads/")) // primero las fotos que subió el cliente, no los adornos
+            .ThenByDescending(e => e.H > 0 && e.W / e.H is >= 0.6 and <= 1.4) // luego el retrato o logo (casi cuadrado), no la portada ancha
             .ThenByDescending(e => e.W * e.H).Select(e => e.Src).FirstOrDefault() ?? doc.BgImage;
 
         static string Plain(string? s) => WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(s ?? "", "<[^>]+>", " ")).Trim();
