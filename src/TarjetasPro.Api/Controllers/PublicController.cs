@@ -358,6 +358,11 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
     /// <summary>Fondo y color principal de la tarjeta, para pintar la vista previa de WhatsApp con sus colores.</summary>
     private static (string? Bg, string? Accent) CardColors(Card card)
     {
+        static int Distance(string a, string? b)
+        {
+            if (b is null || !SkiaSharp.SKColor.TryParse(a, out var x) || !SkiaSharp.SKColor.TryParse(b, out var y)) return 0;
+            return Math.Abs(x.Red - y.Red) + Math.Abs(x.Green - y.Green) + Math.Abs(x.Blue - y.Blue);
+        }
         static string? FirstHex(string? s) => s is null ? null : HexRx.Match(s) is { Success: true } m ? m.Value : null;
 
         // Lienzo: el fondo del lienzo y el color que más se repite en los botones (o en las figuras, si no hay botones).
@@ -371,7 +376,9 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
                     var bg = FirstHex(doc.Bg);
                     string? Most(string type) => doc.Els.Where(e => e.Type == type && !e.Hidden && e.Opacity > .2)
                         .Select(e => FirstHex(e.Fill)).Where(h => h is not null && !string.Equals(h, bg, StringComparison.OrdinalIgnoreCase))
-                        .GroupBy(h => h!.ToLowerInvariant()).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+                        .GroupBy(h => h!.ToLowerInvariant()).OrderByDescending(g => g.Count())
+                        .ThenByDescending(g => Distance(g.Key, bg)) // empate: el que más resalta del fondo (azul fuerte, no el azul clarito)
+                        .Select(g => g.Key).FirstOrDefault();
                     return (bg, Most("button") ?? Most("shape"));
                 }
             }
