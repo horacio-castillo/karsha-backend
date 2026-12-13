@@ -5,7 +5,7 @@ namespace TarjetasPro.Api;
 
 /// <summary>
 /// Imagen para compartir (1200×630): nombre, puesto y enlace a la izquierda; a la derecha la foto (o logo) de la tarjeta
-/// y, si no tiene, el QR. Antes se mandaba la foto subida tal cual y en WhatsApp salía recortada o con bordes vacíos.
+/// y, si no tiene, el QR, con el fondo y el acento de la tarjeta (letra clara u oscura según el fondo). Antes se mandaba la foto subida tal cual y en WhatsApp salía recortada o con bordes vacíos.
 /// La letra va incluida (Assets/fonts, Inter, licencia OFL) porque el servidor Linux de Azure no trae fuentes.
 /// </summary>
 public static class OgCardImage
@@ -18,30 +18,36 @@ public static class OgCardImage
         SKTypeface.FromFile(Path.Combine(AppContext.BaseDirectory, "Assets", "fonts", file)) ?? SKTypeface.Default;
 
     private static readonly SKColor Ink = SKColor.Parse("#0b0f14");
-    private static readonly SKColor Mute = SKColor.Parse("#b9c3cf");
-    private static readonly SKColor Accent = SKColor.Parse("#7cc4ff");
+    private static readonly SKColor DefaultAccent = SKColor.Parse("#1747d1");
 
-    public static byte[] Render(string name, string? role, string url, byte[]? photo = null)
+    /// <param name="bg">Fondo de la tarjeta (hex). Sin él se usa un tono muy oscuro de <paramref name="accent"/>.</param>
+    /// <param name="accent">Color principal de la tarjeta (botones). Sin él, el azul de KARSHA.</param>
+    public static byte[] Render(string name, string? role, string url, byte[]? photo = null, string? bg = null, string? accent = null)
     {
+        var (back, acc) = Colors(bg, accent);
+        var dark = Contrast(SKColors.White, back) >= Contrast(Ink, back); // letra blanca o negra, la que se lea mejor
+        var ink = dark ? SKColors.White : Ink;
+        var link = Contrast(acc, back) >= 3 ? acc : ink;
+
         using var surface = SKSurface.Create(new SKImageInfo(W, H));
         var c = surface.Canvas;
-        c.Clear(Ink);
+        c.Clear(back);
 
-        // Luz suave en la esquina: da profundidad sin competir con el texto.
+        // Luz suave del color de la tarjeta en la esquina: da profundidad sin competir con el texto.
         using (var glow = new SKPaint { IsAntialias = true })
         {
             glow.Shader = SKShader.CreateRadialGradient(new SKPoint(140, 60), 720,
-                [SKColor.Parse("#1747d1").WithAlpha(150), SKColors.Transparent], SKShaderTileMode.Clamp);
+                [acc.WithAlpha(dark ? (byte)150 : (byte)70), SKColors.Transparent], SKShaderTileMode.Clamp);
             c.DrawRect(0, 0, W, H, glow);
         }
 
         const float left = 80, textMax = 640;
-        using var white = new SKPaint { IsAntialias = true, Color = SKColors.White };
-        using var mute = new SKPaint { IsAntialias = true, Color = Mute };
-        using var accent = new SKPaint { IsAntialias = true, Color = Accent };
+        using var white = new SKPaint { IsAntialias = true, Color = ink };
+        using var mute = new SKPaint { IsAntialias = true, Color = ink.WithAlpha(dark ? (byte)200 : (byte)180) };
+        using var accentPaint = new SKPaint { IsAntialias = true, Color = link };
 
         using (var brand = new SKFont(Bold.Value, 30))
-            DrawSpaced(c, "KARSHA", left, 112, brand, new SKPaint { IsAntialias = true, Color = SKColors.White.WithAlpha(200) }, 6);
+            DrawSpaced(c, "KARSHA", left, 112, brand, new SKPaint { IsAntialias = true, Color = ink.WithAlpha(200) }, 6);
 
         // Nombre: lo más grande que quepa en 2 renglones.
         var size = 96f;
@@ -68,13 +74,16 @@ public static class OgCardImage
 
         var host = url.Replace("https://", "").Replace("http://", "");
         using (var uf = new SKFont(Bold.Value, 32))
-            c.DrawText(Fit(host, uf, textMax), left, H - 80, SKTextAlign.Left, uf, accent);
+            c.DrawText(Fit(host, uf, textMax), left, H - 80, SKTextAlign.Left, uf, accentPaint);
 
         using var pic = Decode(photo);
         if (pic is not null && pic.Width > 0 && pic.Height > 0) { DrawPhoto(c, pic); return Encode(surface); }
 
         // QR en una tarjeta blanca: se puede escanear directo desde la vista previa.
         const float box = 320, bx = W - 80 - box, by = (H - box) / 2;
+        if (!dark)
+            using (var shadow = new SKPaint { IsAntialias = true, Color = SKColors.Black.WithAlpha(40), MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 18) })
+                c.DrawRoundRect(bx, by + 10, box, box, 28, 28, shadow);
         using (var card = new SKPaint { IsAntialias = true, Color = SKColors.White })
             c.DrawRoundRect(bx, by, box, box, 28, 28, card);
         using (var gen = new QRCodeGenerator())
@@ -84,6 +93,33 @@ public static class OgCardImage
             c.DrawImage(img, new SKRect(bx + 24, by + 24, bx + box - 24, by + box - 24), new SKSamplingOptions(SKFilterMode.Nearest));
 
         return Encode(surface);
+    }
+
+    /// <summary>Fondo y acento a partir de los colores de la tarjeta (hex «#rrggbb» o «#rgb»; lo demás se ignora).</summary>
+    private static (SKColor Bg, SKColor Accent) Colors(string? bg, string? accent)
+    {
+        var acc = Hex(accent) ?? DefaultAccent;
+        if (Hex(bg) is { } b) return (b, acc);
+        return (Mix(acc, Ink, .82f), acc);
+    }
+
+    private static SKColor? Hex(string? s) =>
+        s is { Length: 4 or 7 } && s[0] == '#' && SKColor.TryParse(s, out var c) ? c.WithAlpha(255) : null;
+
+    private static SKColor Mix(SKColor a, SKColor b, float t) => new(
+        (byte)(a.Red + (b.Red - a.Red) * t), (byte)(a.Green + (b.Green - a.Green) * t), (byte)(a.Blue + (b.Blue - a.Blue) * t));
+
+    /// <summary>Luminancia relativa (WCAG), de 0 (negro) a 1 (blanco).</summary>
+    private static double Luma(SKColor c)
+    {
+        static double Lin(byte v) { var x = v / 255.0; return x <= .03928 ? x / 12.92 : Math.Pow((x + .055) / 1.055, 2.4); }
+        return .2126 * Lin(c.Red) + .7152 * Lin(c.Green) + .0722 * Lin(c.Blue);
+    }
+
+    private static double Contrast(SKColor a, SKColor b)
+    {
+        var (l1, l2) = (Luma(a), Luma(b));
+        return (Math.Max(l1, l2) + .05) / (Math.Min(l1, l2) + .05);
     }
 
     /// <summary>Lee la foto; si viene dañada o en un formato que Skia no entiende, null (y sale el QR).</summary>

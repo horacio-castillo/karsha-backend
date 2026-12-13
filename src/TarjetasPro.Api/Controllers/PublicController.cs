@@ -256,7 +256,7 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
         // enlace y la foto que subió el cliente (o el QR si no subió ninguna). Las fotos de ejemplo de los diseños se mandan tal cual.
         var generated = meta.ImageUrl is null || meta.ImageUrl.StartsWith(ApiBase + "/uploads/", StringComparison.Ordinal);
         var image = generated
-            ? $"{ApiBase}/api/public/{card.Slug}/og.jpg?v={Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes($"g3|{meta.Name}|{meta.Title}|{meta.ImageUrl}")))[..10]}"
+            ? $"{ApiBase}/api/public/{card.Slug}/og.jpg?v={Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes($"g4|{meta.Name}|{meta.Title}|{meta.ImageUrl}|{CardColors(card)}")))[..10]}"
             : meta.ImageUrl!;
         if (image.StartsWith("http://", StringComparison.Ordinal) && !Request.Host.Host.Contains("localhost")) image = "https://" + image[7..];
 
@@ -299,7 +299,8 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
         var role = meta.Title.Length > meta.Name.Length + 3 && meta.Title.StartsWith(meta.Name + " — ", StringComparison.Ordinal) ? meta.Title[(meta.Name.Length + 3)..] : null;
         var photo = src is null ? null : await ReadUpload(Path.GetFileName(src.Split('?')[0]), drive, ct);
         Response.Headers.CacheControl = "public, max-age=86400";
-        return File(OgCardImage.Render(meta.Name, role, $"{PublicUrl}/{loaded.Value.Card.Slug}", photo), "image/jpeg");
+        var (bg, accent) = CardColors(loaded.Value.Card);
+        return File(OgCardImage.Render(meta.Name, role, $"{PublicUrl}/{loaded.Value.Card.Slug}", photo, bg, accent), "image/jpeg");
     }
 
     /// <summary>Bytes de una imagen subida (disco o Google Drive); null si no existe o pesa demasiado.</summary>
@@ -352,6 +353,45 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
     /// Tarjetas de lienzo (Pro Max): la foto y el puesto viven en el diseño, no en los campos.
     /// Imagen = la más grande que se ve (o el fondo); puesto = el primer texto corto bajo el nombre.
     /// </summary>
+    private static readonly System.Text.RegularExpressions.Regex HexRx = new(@"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Fondo y color principal de la tarjeta, para pintar la vista previa de WhatsApp con sus colores.</summary>
+    private static (string? Bg, string? Accent) CardColors(Card card)
+    {
+        static string? FirstHex(string? s) => s is null ? null : HexRx.Match(s) is { Success: true } m ? m.Value : null;
+
+        // Lienzo: el fondo del lienzo y el color que más se repite en los botones (o en las figuras, si no hay botones).
+        if (card.CanvasJson is not null && card.Plan == CardPlan.ProMax)
+        {
+            try
+            {
+                var doc = JsonSerializer.Deserialize<TarjetasPro.Application.Canvas.CanvasDoc>(card.CanvasJson, TarjetasPro.Application.Canvas.CanvasRules.Json);
+                if (doc is not null)
+                {
+                    var bg = FirstHex(doc.Bg);
+                    string? Most(string type) => doc.Els.Where(e => e.Type == type && !e.Hidden && e.Opacity > .2)
+                        .Select(e => FirstHex(e.Fill)).Where(h => h is not null && !string.Equals(h, bg, StringComparison.OrdinalIgnoreCase))
+                        .GroupBy(h => h!.ToLowerInvariant()).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+                    return (bg, Most("button") ?? Most("shape"));
+                }
+            }
+            catch (JsonException) { }
+            return (null, null);
+        }
+
+        CardTheme? theme = null;
+        try { theme = JsonSerializer.Deserialize<CardTheme>(card.ThemeJson); } catch (JsonException) { }
+        // Diseño de la galería: su paleta (la que eligió el cliente o la del diseño).
+        if (card.Template is { } t && ProfessionThemes.IsDesign(t.Code))
+        {
+            var code = theme?.Palette ?? ProfessionThemes.DesignFor(t.Code)?.DefaultPalette;
+            if (ProfessionThemes.Palettes.FirstOrDefault(p => p.Code == code) is { } pal)
+                return (FirstHex(theme?.Bg) ?? pal.Bg, FirstHex(theme?.Accent) ?? pal.Primary);
+        }
+        // Plantilla clásica: el acento que eligió el cliente o el que trae la plantilla.
+        return (FirstHex(theme?.Bg), FirstHex(theme?.Accent) ?? (card.Template is { } tp ? ThemeRules.Detect(tp.Css).Accent : null));
+    }
+
     private static (string? Image, string? Role) CanvasPreview(Card card, string name)
     {
         if (card.CanvasJson is null || card.Plan != CardPlan.ProMax) return (null, null);
