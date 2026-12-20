@@ -159,9 +159,16 @@ public class CardsController(AppDbContext db, IConfiguration config, IOptions<Pa
 
     [HttpPost]
     [Authorize(Policy = Permissions.CardsCreate)]
-    public async Task<IActionResult> Create(CardRequest r)
+    public async Task<IActionResult> Create(CardRequest r, [FromQuery] Guid? para = null)
     {
         var uid = UserId;
+        // «Crear para un cliente»: el Admin arma la tarjeta en el mismo recorrido del cliente y queda a nombre de él.
+        if (para is { } owner && owner != uid)
+        {
+            if (!CanManageAll) return Forbid();
+            if (!await db.Users.AnyAsync(u => u.Id == owner)) return BadRequest(new { errors = new[] { "Cliente no encontrado." } });
+            uid = owner;
+        }
         if (!CanManageAll && await db.Cards.CountAsync(c => c.UserId == uid && c.Status == CardStatus.Draft) >= MaxCards)
             return BadRequest(new { errors = new[] { $"Tienes {MaxCards} borradores sin pagar. Publica o elimina alguno para crear otra tarjeta." } });
 

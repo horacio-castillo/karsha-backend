@@ -20,6 +20,7 @@ public record PromotionRequest(PromotionKind Kind, int Value, string? Label, boo
 public record GrantExistingRequest(CardPlan Plan, int Days);
 public record ChargeRequest(string Method, CardPlan? Plan, int? AmountCents, bool Paid, Dictionary<string, string>? Data = null);
 public record SaleRequest(Guid? CustomerId, string? FullName, string? Phone, string? Email, Guid TemplateId, CardPlan Plan, string? Title, string? Slug, string Method, int? AmountCents, bool Paid, Dictionary<string, string>? Data = null);
+public record CustomerRequest(string? FullName, string? Phone, string? Email);
 public record CouponRequest(string? Code, int Percent, CardPlan? Plan, string? Product, int? MaxUses, DateTime? ExpiresAt, bool IsActive, string? Note);
 
 [ApiController]
@@ -534,6 +535,54 @@ public class AdminController(AppDbContext db, DriveStorageService drive, IOption
         return new { paymentId = p.Id, cardId, slug, status = p.Status.ToString(), method = p.Provider, amountCents = p.AmountCents, folio = Payment.Folio(p.ReceiptNumber, p.PaidAt), periodEnd = p.PeriodEnd };
     }
 
+    /// <summary>Cliente nuevo de venta asistida: nombre y WhatsApp; correo opcional (si no, uno interno). Sin contraseña.</summary>
+    private async Task<(ApplicationUser? User, string? Error)> NewCustomerAsync(string? fullName, string? phoneIn, string? emailIn)
+    {
+        var name = (fullName ?? "").Trim();
+        if (name.Length < 2) return (null, "Escribe el nombre del cliente.");
+        var phone = new string((phoneIn ?? "").Where(char.IsDigit).ToArray());
+        var email = (emailIn ?? "").Trim().ToLowerInvariant();
+        if (email.Length > 0 && await users.FindByEmailAsync(email) is not null)
+            return (null, "Ese correo ya tiene cuenta. Búscalo en «Ya registrado».");
+        if (email.Length == 0) email = $"cliente-{Guid.NewGuid():N}"[..16] + "@clientes.karsha.mx";
+        var customer = new ApplicationUser { UserName = email, Email = email, EmailConfirmed = true, FullName = name[..Math.Min(name.Length, 100)], PhoneNumber = phone.Length > 0 ? phone : null };
+        var made = await users.CreateAsync(customer);
+        if (!made.Succeeded) return (null, string.Join(" ", made.Errors.Select(e => e.Description)));
+        await users.AddToRoleAsync(customer, Roles.Cliente);
+        return (customer, null);
+    }
+
+    /// <summary>«Crear para un cliente»: da de alta al cliente sin contraseña; luego el Admin usa el mismo recorrido que el cliente.</summary>
+    [HttpPost("customers")]
+    public async Task<IActionResult> CreateCustomer(CustomerRequest r)
+    {
+        var (c, error) = await NewCustomerAsync(r.FullName, r.Phone, r.Email);
+        if (error is not null) return BadRequest(new { errors = new[] { error } });
+        return Ok(await CustomerView(c!));
+    }
+
+    /// <summary>El cliente para el que se está creando, con sus tarjetas, catálogos y menús y si deben un cobro.</summary>
+    [HttpGet("customers/{id:guid}")]
+    public async Task<IActionResult> Customer(Guid id)
+    {
+        var c = await users.FindByIdAsync(id.ToString());
+        return c is null ? NotFound() : Ok(await CustomerView(c));
+    }
+
+    private async Task<object> CustomerView(ApplicationUser c)
+    {
+        var cards = await db.Cards.AsNoTracking().Where(x => x.UserId == c.Id).OrderByDescending(x => x.UpdatedAt)
+            .Select(x => new
+            {
+                x.Id, x.Title, x.Slug, x.Product, Plan = x.Plan.ToString(), Status = x.Status.ToString(), x.ExpiresAt, x.UpdatedAt,
+                Canvas = x.CanvasJson != null && x.CanvasJson != "",
+                PendingPaymentId = db.Payments.Where(p => p.CardId == x.Id && p.Status == PaymentStatus.Pending && ManualMethods.Contains(p.Provider))
+                    .OrderByDescending(p => p.CreatedAt).Select(p => (Guid?)p.Id).FirstOrDefault(),
+            }).ToListAsync();
+        var own = !(c.Email ?? "").EndsWith("@clientes.karsha.mx", StringComparison.OrdinalIgnoreCase);
+        return new { c.Id, c.FullName, Phone = c.PhoneNumber, Email = own ? c.Email : null, Cards = cards };
+    }
+
     /// <summary>Una sola pantalla: cliente (nuevo o existente) + servicio + cobro. El cliente nuevo no necesita contraseña ni correo propio.</summary>
     [HttpPost("sales")]
     public async Task<IActionResult> Sale(SaleRequest r)
@@ -556,17 +605,9 @@ public class AdminController(AppDbContext db, DriveStorageService drive, IOption
         }
         else
         {
-            var name = (r.FullName ?? "").Trim();
-            if (name.Length < 2) return BadRequest(new { errors = new[] { "Escribe el nombre del cliente." } });
-            var phone = new string((r.Phone ?? "").Where(char.IsDigit).ToArray());
-            var email = (r.Email ?? "").Trim().ToLowerInvariant();
-            if (email.Length > 0 && await users.FindByEmailAsync(email) is not null)
-                return BadRequest(new { errors = new[] { "Ese correo ya tiene cuenta. Elígelo en «Cliente registrado»." } });
-            if (email.Length == 0) email = $"cliente-{Guid.NewGuid():N}"[..16] + "@clientes.karsha.mx";
-            customer = new ApplicationUser { UserName = email, Email = email, EmailConfirmed = true, FullName = name[..Math.Min(name.Length, 100)], PhoneNumber = phone.Length > 0 ? phone : null };
-            var made = await users.CreateAsync(customer);
-            if (!made.Succeeded) return BadRequest(new { errors = made.Errors.Select(e => e.Description).ToArray() });
-            await users.AddToRoleAsync(customer, Roles.Cliente);
+            var (made, error) = await NewCustomerAsync(r.FullName, r.Phone, r.Email);
+            if (error is not null) return BadRequest(new { errors = new[] { error } });
+            customer = made!;
         }
 
         // 2) Tarjeta del cliente con lo básico ya puesto; el Admin completa el resto en el editor.
