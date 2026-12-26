@@ -45,6 +45,10 @@ public static partial class TemplateRenderer
 
     /// <summary>Al tocar la miniatura del video avisa a la página (fuera del marco aislado), que abre el reproductor de YouTube.</summary>
     private const string YtJs = "document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[data-yt]');if(!a)return;e.preventDefault();parent.postMessage({karshaYt:a.getAttribute('data-yt')},'*')})";
+    /// <summary>Carrusel del lienzo: marca el punto de la foto visible y mueve con las flechas (en computadora). Deslizar funciona sin él.</summary>
+    private const string CarouselJs = "[].forEach.call(document.querySelectorAll('.k-car'),function(c){var t=c.querySelector('.k-tr'),d=c.querySelectorAll('.k-dots i'),p=c.querySelector('.k-pv'),n=c.querySelector('.k-nx');if(!p)return;function at(){return Math.round(t.scrollLeft/(t.clientWidth||1))}function mark(){var i=at();[].forEach.call(d,function(x,j){x.className=j===i?'on':''});p.disabled=i===0;n.disabled=i===d.length-1}function go(s){t.scrollTo({left:(at()+s)*t.clientWidth,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}p.onclick=function(){go(-1)};n.onclick=function(){go(1)};t.addEventListener('scroll',mark,{passive:true});c.classList.add('k-js');mark()})";
+    private const string CarouselCss = ".k-car{overflow:hidden}.k-tr{display:flex;width:100%;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}.k-tr::-webkit-scrollbar{display:none}.k-tr img{flex:0 0 100%;width:100%;height:100%;object-fit:cover;scroll-snap-align:start;scroll-snap-stop:always}.k-dots{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:6px;pointer-events:none}.k-dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.6);box-shadow:0 0 3px rgba(0,0,0,.5)}.k-dots i.on{background:#fff;scale:1.35}.k-pv,.k-nx{display:none;position:absolute;top:50%;translate:0 -50%;width:36px;height:36px;padding:0 0 3px;border:0;border-radius:50%;background:rgba(255,255,255,.88);color:#111;font:24px/1 system-ui,sans-serif;cursor:pointer}.k-pv{left:10px}.k-nx{right:10px}.k-pv:disabled,.k-nx:disabled{opacity:.35;cursor:default}@media(hover:hover) and (pointer:fine){.k-js .k-pv,.k-js .k-nx{display:block}}";
+    private static readonly string CarouselHash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(CarouselJs)));
     /// <summary>Mide si el fondo junto a la esquina inferior derecha es oscuro o claro y lo avisa a la página, que ajusta el botón ☰ para que contraste.</summary>
     private const string BgJs = "(function(){var last,q;function rgb(s){var m=s&&s.match(/[\\d.]+/g);return m?m.map(Number):null}function lum(c){return(.299*c[0]+.587*c[1]+.114*c[2])/255}function probe(){var el=document.elementFromPoint(innerWidth-40,innerHeight-40),v=null,s,c,g;for(;el;el=el.parentElement){if(el.tagName==='IMG'||el.tagName==='VIDEO'||el.tagName==='IFRAME')return;s=getComputedStyle(el);if(s.backgroundImage&&s.backgroundImage!=='none'){g=s.backgroundImage.match(/rgba?\\([^)]+\\)/g);if(!g)return;v=lum(rgb(g[g.length-1]));break}c=rgb(s.backgroundColor);if(c&&(c.length<4||c[3]>.5)){v=lum(c);break}}if(v===null)v=1;var t=v<.55?'dark':'light';if(t!==last){last=t;parent.postMessage({karshaBg:t},'*')}}function later(){if(!q)q=requestAnimationFrame(function(){q=0;probe()})}addEventListener('load',probe);addEventListener('scroll',later,true);addEventListener('resize',later);probe();document.querySelectorAll('img').forEach(function(i){if(i.complete&&i.naturalWidth)return;var own=getComputedStyle(i).animationName!=='none';i.classList.add('k-ld');if(!own)i.classList.add('k-sh');function off(){i.classList.remove('k-ld','k-sh')}i.addEventListener('load',function(){off();if(!own)i.classList.add('k-in')});i.addEventListener('error',off)})})()";
     /// <summary>Mientras una imagen baja se ve un brillo translúcido en su lugar; al llegar aparece con un fundido. Lo activa BgJs.</summary>
@@ -223,10 +227,11 @@ public static partial class TemplateRenderer
 
         var hasCart = body.Contains("id=\"cart\"", StringComparison.Ordinal);
         var hasYt = gallery.Contains("data-yt=\"", StringComparison.Ordinal);
+        var hasCarousel = body.Contains("class=\"e k-car\"", StringComparison.Ordinal);
         var hasProds = body.Contains("<article class=\"prod\"", StringComparison.Ordinal);
         var hasDetail = hasProds && extras?.Detail == true;
         var hasName = clean.TryGetValue("nombre", out var nm) && nm.Length > 0;
-        var scriptSrc = $" 'sha256-{BgHash}'" + (hasName ? $" 'sha256-{NameHash}'" : "") + (hasCart ? $" 'sha256-{CartHash}'" : "") + (hasYt ? $" 'sha256-{YtHash}'" : "") + (hasProds ? $" 'sha256-{CatHash}'" : "");
+        var scriptSrc = $" 'sha256-{BgHash}'" + (hasName ? $" 'sha256-{NameHash}'" : "") + (hasCart ? $" 'sha256-{CartHash}'" : "") + (hasYt ? $" 'sha256-{YtHash}'" : "") + (hasProds ? $" 'sha256-{CatHash}'" : "") + (hasCarousel ? $" 'sha256-{CarouselHash}'" : "");
 
         return $"""
             <!doctype html>
@@ -234,8 +239,8 @@ public static partial class TemplateRenderer
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <meta http-equiv="Content-Security-Policy" content="{Csp}{(scriptSrc.Length > 0 ? "; script-src" + scriptSrc : "")}">
             <base target="_blank">{(hasName ? $"<meta name=\"k-name\" content=\"{nm}\">" : "")}
-            <style>{css}{LoadCss}{(hasProds ? CatCss : "")}{(hasCart ? CartCss + (watermark ? "#cart .cbar,#cart .cpanel{bottom:36px!important}.cart-on .page,.cart-on .catalog{padding-bottom:110px}" : "") : "")}</style></head>
-            <body>{artBefore}{decor}{stickers}{body}{artAfter}{gallery}{(watermark ? Watermark : "")}{(hasDetail ? DetailHtml : "")}{(hasCart ? "<script>" + CartJs + "</script>" : "")}{(hasProds ? "<script>" + CatJs + "</script>" : "")}{(hasYt ? "<script>" + YtJs + "</script>" : "")}<script>{BgJs}</script>{(hasName ? "<script>" + NameJs + "</script>" : "")}</body></html>
+            <style>{css}{LoadCss}{(hasCarousel ? CarouselCss : "")}{(hasProds ? CatCss : "")}{(hasCart ? CartCss + (watermark ? "#cart .cbar,#cart .cpanel{bottom:36px!important}.cart-on .page,.cart-on .catalog{padding-bottom:110px}" : "") : "")}</style></head>
+            <body>{artBefore}{decor}{stickers}{body}{artAfter}{gallery}{(watermark ? Watermark : "")}{(hasDetail ? DetailHtml : "")}{(hasCart ? "<script>" + CartJs + "</script>" : "")}{(hasProds ? "<script>" + CatJs + "</script>" : "")}{(hasYt ? "<script>" + YtJs + "</script>" : "")}{(hasCarousel ? "<script>" + CarouselJs + "</script>" : "")}<script>{BgJs}</script>{(hasName ? "<script>" + NameJs + "</script>" : "")}</body></html>
             """;
     }
 

@@ -140,8 +140,11 @@ app.MapGet("/uploads/drive-{id}.{ext}", async (string id, string ext, TarjetasPr
 // que las entrega directo. Las que siguen en disco ya las sirvió UseStaticFiles; las de Drive, la ruta de arriba.
 app.MapGet("/uploads/{**name}", (string name, TarjetasPro.Api.Storage.UploadStore store, HttpContext ctx) =>
 {
-    if (TarjetasPro.Api.Storage.UploadStore.SafeName(name) is null || store.BlobUrl(name) is not { } url) return Results.NotFound();
+    if (TarjetasPro.Api.Storage.UploadStore.SafeName(name) is null) return Results.NotFound();
     ctx.Response.Headers["Access-Control-Allow-Origin"] = "*";
+    // Sin Blob (en local) la foto se entrega desde el disco: como esta ruta ya coincidió, UseStaticFiles la deja pasar sin servirla.
+    if (store.BlobUrl(name) is not { } url)
+        return store.LocalPath(name) is { } file ? Results.File(file, TarjetasPro.Api.Storage.UploadStore.MimeOf(name)) : Results.NotFound();
     ctx.Response.Headers.CacheControl = "public, max-age=604800";
     return Results.Redirect(url);
 });

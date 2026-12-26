@@ -408,7 +408,9 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
         if (doc is null) return (null, null);
 
         var els = doc.Els.Where(e => !e.Hidden && e.Opacity > 0.2).ToList();
-        var image = els.Where(e => e.Type == "image" && !string.IsNullOrWhiteSpace(e.Src))
+        // Un carrusel cuenta como una foto: la primera que tenga.
+        var image = els.Select(e => e.Type == "carousel" ? e with { Src = e.Srcs?.FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)) } : e)
+            .Where(e => e.Type is "image" or "carousel" && !string.IsNullOrWhiteSpace(e.Src))
             .OrderByDescending(e => e.Src!.Contains("/uploads/")) // primero las fotos que subió el cliente, no los adornos
             .ThenByDescending(e => e.H > 0 && e.W / e.H is >= 0.6 and <= 1.4) // luego el retrato o logo (casi cuadrado), no la portada ancha
             .ThenByDescending(e => e.W * e.H).Select(e => e.Src).FirstOrDefault() ?? doc.BgImage;

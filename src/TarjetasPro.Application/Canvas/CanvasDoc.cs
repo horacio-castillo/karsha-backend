@@ -16,7 +16,8 @@ public record CanvasEl(
     string? Icon = null, double Spacing = 0, double Line = 0, string? Shadow = null, bool Locked = false, bool Hidden = false, string? Mask = null, string? Fx = null, string? Anim = null, string? Sticker = null, double StickerW = 0,
     double ImgZoom = 1, double ImgX = 50, double ImgY = 50, string? ImgFit = null, string? Lada = null, string? Gid = null, bool Overlap = false,
     double Bw = 0, string? Bc = null, double Blur = 0, string? Fill2 = null,
-    string? Over = null, string? OverDir = null, double OverAmt = 0.7, string? Filter = null);
+    string? Over = null, string? OverDir = null, double OverAmt = 0.7, string? Filter = null,
+    List<string>? Srcs = null, double ImgDx = 0, double ImgDy = 0);
 
 /// <summary>Una página extra del menú de TV (la primera es el propio <see cref="CanvasDoc"/>).
 /// Secs: cuánto dura en pantalla; 0 = lo que diga el enlace de la TV.</summary>
@@ -47,7 +48,9 @@ public static partial class CanvasRules
     /// <summary>Todas las páginas del lienzo, empezando por la principal.</summary>
     public static List<CanvasPage> AllPages(CanvasDoc d) =>
         [new CanvasPage(d.Bg, d.BgImage, d.Els, d.Bg2, d.Angle, d.Secs), .. d.Pages ?? []];
-    public static readonly string[] Types = ["text", "image", "button", "shape", "icon"];
+    public static readonly string[] Types = ["text", "image", "button", "shape", "icon", "carousel"];
+    /// <summary>Fotos que puede llevar un carrusel (se elige en el editor). Un hueco sin foto va como texto vacío.</summary>
+    public static readonly int[] CarouselSizes = [3, 5];
     public static readonly string[] Shadows = ["soft", "strong", "glow"];
     /// <summary>Efectos de texto y animaciones de entrada permitidos.</summary>
     public static readonly string[] TextFx = ["outline", "hard"];
@@ -166,6 +169,15 @@ public static partial class CanvasRules
     private static string? Img(string? s) =>
         s is { Length: > 0 and <= 500 } && ((s.StartsWith("/uploads/", StringComparison.Ordinal) || s.StartsWith("/gfx/", StringComparison.Ordinal)) && !s.Contains("..") || s.StartsWith("https://", StringComparison.Ordinal)) ? s : null;
 
+    /// <summary>Fotos del carrusel: siempre 3 o 5 huecos; lo que no sea una foto válida queda como hueco vacío.</summary>
+    private static List<string> CarouselSrcs(List<string>? srcs)
+    {
+        var list = (srcs ?? []).Take(CarouselSizes[^1]).Select(s => Img(s) ?? "").ToList();
+        var size = CarouselSizes.First(n => list.Count <= n);
+        while (list.Count < size) list.Add("");
+        return list;
+    }
+
     private static double Secs(double v) => double.IsNaN(v) || v <= 0 ? 0 : Clamp(Math.Round(v), MinSecs, MaxSecs);
 
     /// <summary>Deja el lienzo dentro de límites seguros: nada de HTML, colores libres ni enlaces raros.</summary>
@@ -214,13 +226,15 @@ public static partial class CanvasRules
                 e.Type == "image" && e.ImgFit is "contain" or "cover" ? e.ImgFit : null,
                 e.Type is "button" or "icon" && e.Kind is "whatsapp" or "telefono" or "rsvp" && !string.IsNullOrWhiteSpace(e.Lada) ? TarjetasPro.Application.Cards.Phones.CleanLada(e.Lada) : null,
                 new string((e.Gid ?? "").Where(char.IsAsciiLetterOrDigit).Take(12).ToArray()) is { Length: > 0 } gid ? gid : null,
-                e.Overlap && e.Type is "text" or "button",
-                e.Type is "image" or "icon" ? 0 : Clamp(e.Bw, 0, 12), e.Type is "image" or "icon" ? null : Color(e.Bc), e.Type is "shape" or "button" or "text" ? Clamp(e.Blur, 0, 30) : 0,
+                e.Overlap && e.Type is "text" or "button" or "carousel",
+                e.Type is "image" or "icon" or "carousel" ? 0 : Clamp(e.Bw, 0, 12), e.Type is "image" or "icon" or "carousel" ? null : Color(e.Bc), e.Type is "shape" or "button" or "text" ? Clamp(e.Blur, 0, 30) : 0,
                 e.Type is "shape" or "button" or "text" ? Color(e.Fill2) : null,
                 e.Type == "image" && OverDirs.Contains(e.OverDir ?? "") ? Color(e.Over) : null,
                 e.Type == "image" && OverDirs.Contains(e.OverDir ?? "") && Color(e.Over) is not null ? e.OverDir : null,
                 e.Type == "image" ? Clamp(e.OverAmt, 0.1, 1) : 0.7,
-                e.Type == "image" && e.Filter is not null && Filters.ContainsKey(e.Filter) ? e.Filter : null));
+                e.Type == "image" && e.Filter is not null && Filters.ContainsKey(e.Filter) ? e.Filter : null,
+                e.Type == "carousel" ? CarouselSrcs(e.Srcs) : null,
+                e.Type == "image" ? Clamp(e.ImgDx, -60, 60) : 0, e.Type == "image" ? Clamp(e.ImgDy, -60, 60) : 0));
         }
         return els;
     }
@@ -391,7 +405,9 @@ public static partial class CanvasRules
                     case "image":
                         if (e.Src is { } src)
                         {
-                            var adjusted = e.ImgZoom > 1 || e.ImgX != 50 || e.ImgY != 50 || e.ImgFit is not null;
+                            var adjusted = e.ImgZoom > 1 || e.ImgX != 50 || e.ImgY != 50 || e.ImgFit is not null || e.ImgDx != 0 || e.ImgDy != 0;
+                            // Foto movida más allá de su borde (mismo cálculo que innerStyle en canvas-paint).
+                            var shift = e.ImgDx != 0 || e.ImgDy != 0 ? $"translate({N(e.ImgDx)}%,{N(e.ImgDy)}%) " : "";
                             var gfx = src.StartsWith("/gfx/", StringComparison.Ordinal);
                             // Lo del primer pantallazo baja de inmediato; lo de más abajo, al acercarse.
                             var load = e.Y < 900 ? (src.StartsWith("/uploads/", StringComparison.Ordinal) ? " fetchpriority=\"high\"" : "") : " loading=\"lazy\"";
@@ -401,13 +417,28 @@ public static partial class CanvasRules
                             else
                             {
                                 var fit = e.ImgFit == "cover" ? "cover" : gfx || e.ImgFit == "contain" ? "contain" : "cover";
-                                html.Append($"<div class=\"e\" style=\"{st}overflow:hidden;\"><img src=\"{Enc(Asset(src))}\" alt=\"\"{load} decoding=\"async\" style=\"display:block;width:100%;height:100%;object-fit:{fit};object-position:{N(e.ImgX)}% {N(e.ImgY)}%;transform:scale({N(e.ImgZoom)});transform-origin:{N(e.ImgX)}% {N(e.ImgY)}%;{pf}\"></div>");
+                                html.Append($"<div class=\"e\" style=\"{st}overflow:hidden;\"><img src=\"{Enc(Asset(src))}\" alt=\"\"{load} decoding=\"async\" style=\"display:block;width:100%;height:100%;object-fit:{fit};object-position:{N(e.ImgX)}% {N(e.ImgY)}%;transform:{shift}scale({N(e.ImgZoom)});transform-origin:{N(e.ImgX)}% {N(e.ImgY)}%;{pf}\"></div>");
                             }
                             // Degradado sobre la foto: una capa encima con el mismo recorte, que no estorba los toques.
                             if (OverlayCss(e.Over, e.OverDir, e.OverAmt) is { } ov)
                                 html.Append($"<div class=\"e\" aria-hidden=\"true\" style=\"{st.ToString().Replace("box-shadow:", "--x:").Replace("filter:", "--y:")}background:{ov};pointer-events:none;\"></div>");
                         }
                         break;
+                    case "carousel":
+                    {
+                        // Se desliza con el dedo sin necesidad de script; los puntos y las flechas los activa TemplateRenderer.CarouselJs.
+                        var pics = (e.Srcs ?? []).Where(s => s.Length > 0).ToList();
+                        if (pics.Count == 0) break;
+                        html.Append($"<div class=\"e k-car\" role=\"group\" aria-label=\"Carrusel de fotos\" style=\"{st}\"><div class=\"k-tr\" tabindex=\"0\">");
+                        for (var i = 0; i < pics.Count; i++)
+                            html.Append($"<img src=\"{Enc(Asset(pics[i]))}\" alt=\"Foto {i + 1} de {pics.Count}\"{(i > 0 || e.Y >= 900 ? " loading=\"lazy\"" : "")} decoding=\"async\">");
+                        html.Append("</div>");
+                        if (pics.Count > 1)
+                            html.Append("<button type=\"button\" class=\"k-pv\" aria-label=\"Foto anterior\">‹</button><button type=\"button\" class=\"k-nx\" aria-label=\"Foto siguiente\">›</button>")
+                                .Append($"<div class=\"k-dots\" aria-hidden=\"true\">{string.Concat(Enumerable.Repeat("<i></i>", pics.Count))}</div>");
+                        html.Append("</div>");
+                        break;
+                    }
                     case "shape":
                         html.Append($"<div class=\"e\" style=\"{st}background:{Paint(e.Fill ?? "#e2e8f0", e.Fill2)};\"></div>");
                         break;

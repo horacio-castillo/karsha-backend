@@ -45,7 +45,10 @@ public sealed class UploadStore
     /// <summary>Dirección pública en Blob (para redirigir), o null sin Blob.</summary>
     public string? BlobUrl(string name) => container is null ? null : container.GetBlobClient(name).Uri.ToString();
 
-    private static string MimeOf(string name) => Path.GetExtension(name).ToLowerInvariant() switch
+    /// <summary>Ruta en disco de una foto que sigue en el servidor, o null si no está.</summary>
+    public string? LocalPath(string name) => SafeName(name) is { } n && Path.Combine(LocalDir, n) is var p && File.Exists(p) ? p : null;
+
+    public static string MimeOf(string name) => Path.GetExtension(name).ToLowerInvariant() switch
     {
         ".png" => "image/png",
         ".webp" => "image/webp",

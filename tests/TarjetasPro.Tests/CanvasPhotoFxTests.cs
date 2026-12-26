@@ -41,6 +41,14 @@ public class CanvasPhotoFxTests
     }
 
     [Fact]
+    public void Foto_movida_mas_alla_del_borde_sale_igual_en_la_tarjeta()
+    {
+        var d = CanvasRules.Sanitize(new CanvasDoc(800, "#ffffff", null, [Photo(null, null) with { ImgDy = -18.5, ImgDx = 900 }]));
+        Assert.Equal(60, d.Els[0].ImgDx);
+        Assert.Contains("transform:translate(60%,-18.5%) scale(1)", CanvasRules.Render(d, "", false));
+    }
+
+    [Fact]
     public void Overlay_color_corto_se_expande()
     {
         Assert.Equal("#ffffff80", CanvasRules.OverlayCss("#fff", "todo", .5));
