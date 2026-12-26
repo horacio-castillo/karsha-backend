@@ -180,7 +180,7 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
         if (t is null) return NotFound();
         db.CardClicks.Add(new CardClick { CardId = card.Id, Kind = t.Value.Kind });
         await db.SaveChangesAsync();
-        return Redirect(t.Value.Target);
+        return Redirect(t.Value.Kind == TarjetasPro.Application.Canvas.CanvasRules.ContactKind ? $"{ApiBase}/api/public/{card.Slug}/vcard" : t.Value.Target);
     }
 
     [HttpGet("{slug}/vcard")]
@@ -189,6 +189,13 @@ public class PublicController(AppDbContext db, IConfiguration config, IWebHostEn
         var loaded = await Load(slug);
         if (loaded is null) return NotFound();
         var (card, data) = loaded.Value;
+        if (card.CanvasJson is not null && card.Plan == CardPlan.ProMax && JsonSerializer.Deserialize<TarjetasPro.Application.Canvas.CanvasDoc>(card.CanvasJson, TarjetasPro.Application.Canvas.CanvasRules.Json) is { } doc)
+        {
+            // En el lienzo los teléfonos y enlaces viven en los botones, no en los campos de la tarjeta.
+            foreach (var (k, v) in TarjetasPro.Application.Canvas.CanvasRules.ContactData(doc))
+                if (!data.TryGetValue(k, out var has) || string.IsNullOrWhiteSpace(has)) data[k] = v;
+            if (!data.TryGetValue("nombre", out var nm) || string.IsNullOrWhiteSpace(nm)) data["nombre"] = card.Title;
+        }
         var bytes = System.Text.Encoding.UTF8.GetBytes(VCardBuilder.Build(data));
         return File(bytes, "text/vcard; charset=utf-8", $"{card.Slug}.vcf");
     }
