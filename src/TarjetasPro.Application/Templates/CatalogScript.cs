@@ -48,6 +48,7 @@ public static partial class TemplateRenderer
 
     private const string CatCss = """
         .prod[hidden],.catt[hidden]{display:none!important}
+        .prod:not(:has(>img)) .pb{justify-content:center}.prod:not(:has(>img)) .pr{margin-top:0}
         .cfind{position:sticky;top:8px;z-index:20;display:grid;gap:8px;margin:0 0 14px;padding:8px;border-radius:16px;background:rgba(127,127,127,.16);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
         .cfind input{width:100%;box-sizing:border-box;padding:11px 14px;border:1px solid rgba(127,127,127,.3);border-radius:12px;background:#fff;color:#111;font:16px system-ui,sans-serif}
         .cchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.cchips::-webkit-scrollbar{display:none}

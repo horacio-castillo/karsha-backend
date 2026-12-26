@@ -18,6 +18,10 @@ public static partial class TemplateRenderer
     private const string CartJs = """
         (function(){var c=document.getElementById('cart');if(!c)return;var wa=c.getAttribute('data-wa')||'',tpl=(c.getAttribute('data-msg')||'').replace(/<br>/g,'\n')||'Hola, quiero hacer este pedido:\n{pedido}\nTotal: {total}';
         var q={},prods=[].slice.call(document.querySelectorAll('.prod')),panel=c.querySelector('.cpanel'),cn=c.querySelector('.cn'),ct=c.querySelector('.ct'),cl=c.querySelector('.cl'),tot=c.querySelector('.ctot'),send=c.querySelector('.csend'),bar=c.querySelector('.cbar');
+        function post(m){try{parent.postMessage(m,'*')}catch(x){}}
+        function key(p){return (p.getAttribute('data-n')||'')+'|'+(p.getAttribute('data-p')||'')}
+        function tell(){post({karshaCart:bar.style.display!=='flex'?0:panel.hidden?1:2})}
+        function save(){var o={};prods.forEach(function(p,i){if(q[i])o[key(p)]=q[i]});post({karshaOrder:o})}
         function money(n){return '$'+n.toLocaleString('es-MX',{maximumFractionDigits:2})}
         function btn(t,a,l){var b=document.createElement('button');b.type='button';b.textContent=t;b.setAttribute('data-act',a);b.setAttribute('aria-label',l);return b}
         function render(){var count=0,sum=0,priced=true,lines=[],msg=[];cl.textContent='';
@@ -27,12 +31,14 @@ public static partial class TemplateRenderer
         c.hidden=false;bar.style.display=count?'flex':'none';if(!count)panel.hidden=true;cn.textContent=count;ct.textContent=priced&&sum?' \u00b7 '+money(sum):'';
         var total=priced&&sum?money(sum):'';tot.textContent=total?'Total: '+total:'';
         var t2=total?tpl:tpl.split('\n').filter(function(l){return l.indexOf('{total}')<0}).join('\n');var text=t2.replace('{pedido}',msg.join('\n')).replace('{total}',total);
-        send.href='https://wa.me/'+wa+'?text='+encodeURIComponent(text);try{parent.postMessage({karshaCart:count?1:0},'*')}catch(x){}}
+        send.href='https://wa.me/'+wa+'?text='+encodeURIComponent(text);tell()}
         document.body.classList.add('cart-on');
-        document.addEventListener('click',function(e){var t=e.target,a=t.getAttribute&&t.getAttribute('data-act');if(a){var p=t.closest('.prod');var i=prods.indexOf(p);q[i]=Math.max(0,(q[i]||0)+(a==='inc'?1:-1));render();return}
-        var wl=t.closest&&t.closest('a[href*="wa.me"],a[href*="whatsapp.com"]');if(wl&&!wl.classList.contains('csend')&&bar.style.display==='flex'){e.preventDefault();panel.hidden=false;return}
-        if(t.closest('.copen'))panel.hidden=!panel.hidden;if(t.closest('.cclose'))panel.hidden=true});
-        render()})();
+        document.addEventListener('click',function(e){var t=e.target,a=t.getAttribute&&t.getAttribute('data-act');if(a){var p=t.closest('.prod');var i=prods.indexOf(p);q[i]=Math.max(0,(q[i]||0)+(a==='inc'?1:-1));render();save();return}
+        var wl=t.closest&&t.closest('a[href*="wa.me"],a[href*="whatsapp.com"]');if(wl&&!wl.classList.contains('csend')&&bar.style.display==='flex'){e.preventDefault();panel.hidden=false;tell();return}
+        if(t.closest('.copen'))panel.hidden=!panel.hidden;if(t.closest('.cclose'))panel.hidden=true;tell()});
+        window.addEventListener('message',function(e){if(e.source!==parent||!e.data||typeof e.data!=='object')return;if(e.data.karshaFabOn)document.body.classList.add('has-fab');var o=e.data.karshaOrder;if(!o||typeof o!=='object')return;prods.forEach(function(p,i){var n=Math.floor(o[key(p)]);if(n>0&&n<100)q[i]=n});render()});
+        var ly=0;window.addEventListener('scroll',function(){var y=window.scrollY,end=window.innerHeight+y>=document.documentElement.scrollHeight-4;if(Math.abs(y-ly)<12&&!end)return;post({karshaFab:y<ly||y<40||end?1:0});ly=y},{passive:true});
+        render();post({karshaReady:1})})();
         """;
     /// <summary>Número limpio (sin $ ni comas) del primer precio que aparezca en el texto, o vacío.</summary>
     public static string PriceNumber(string s) => PriceRx().Match(s ?? "").Value.Replace(",", "");
@@ -67,6 +73,7 @@ public static partial class TemplateRenderer
         .qty button{width:30px;height:30px;border-radius:50%;border:0;background:#0b0f14;color:#fff;font:700 1.1rem/1 system-ui,sans-serif;padding:0;cursor:pointer}
         .qty span{min-width:18px;text-align:center;font:700 .9rem system-ui,sans-serif}
         #cart .cbar{position:fixed;left:0;right:0;bottom:0;z-index:50;justify-content:center;padding:10px 12px;background:linear-gradient(rgba(255,255,255,0),rgba(255,255,255,.9) 40%);display:none}
+        .has-fab #cart .cbar{padding-right:76px}
         #cart .copen{width:100%;max-width:460px;padding:14px 18px;border:0;border-radius:999px;background:#0b0f14;color:#fff;font:700 1rem system-ui,sans-serif;cursor:pointer}
         #cart .cn{display:inline-grid;place-items:center;min-width:22px;height:22px;margin-left:6px;border-radius:99px;background:#fff;color:#0b0f14;font-size:.8rem}
         #cart .cpanel{position:fixed;left:0;right:0;bottom:0;z-index:60;max-width:480px;margin:0 auto;max-height:80vh;overflow:auto;background:#fff;color:#111;border-radius:20px 20px 0 0;padding:16px;box-shadow:0 -10px 40px rgba(0,0,0,.25);font-family:system-ui,sans-serif}
@@ -226,7 +233,7 @@ public static partial class TemplateRenderer
         if (hasExtras) css += (placed ? "" : WrapCss) + GalleryCss + GalleryLayoutCss(extras?.Theme?.GalleryLayout);
 
         var hasCart = body.Contains("id=\"cart\"", StringComparison.Ordinal);
-        var hasYt = gallery.Contains("data-yt=\"", StringComparison.Ordinal);
+        var hasYt = gallery.Contains("data-yt=\"", StringComparison.Ordinal) || body.Contains("class=\"e k-vid\" data-yt=\"", StringComparison.Ordinal);
         var hasCarousel = body.Contains("class=\"e k-car\"", StringComparison.Ordinal);
         var hasProds = body.Contains("<article class=\"prod\"", StringComparison.Ordinal);
         var hasDetail = hasProds && extras?.Detail == true;
@@ -283,8 +290,13 @@ public static partial class TemplateRenderer
         ".tp-vid iframe{width:100%;aspect-ratio:16/9;border:0;display:block}.tp-vid span{position:absolute;inset:0;display:grid;place-items:center;font-size:3rem;color:#fff;background:rgba(0,0,0,.28)}" +
         ".tp-vbtn{display:inline-block;padding:12px 20px;border-radius:999px;background:rgba(127,127,127,.25);color:inherit;text-decoration:none;font:600 1rem system-ui,sans-serif}";
 
-    [GeneratedRegex(@"(?:youtu\.be/|youtube\.com/(?:watch\?(?:.*&)?v=|embed/|shorts/))([\w-]{11})")]
+    [GeneratedRegex(@"(?:youtu\.be/|youtube\.com/(?:watch\?(?:.*&)?v=|embed/|shorts/|live/))([\w-]{11})(?![\w-])")]
     private static partial Regex YoutubeRx();
+
+    /// <summary>Identificador del video de YouTube de un enlace, o null si no es de YouTube.</summary>
+    public static string? YoutubeId(string? url) =>
+        Uri.TryCreate((url ?? "").Trim(), UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps
+        && u.Host is "youtu.be" or "youtube.com" or "www.youtube.com" or "m.youtube.com" && YoutubeRx().Match(u.AbsoluteUri) is { Success: true } m ? m.Groups[1].Value : null;
 
     private static (string Gallery, string Video) BuildGallery(Extras x, string assetBase)
     {
