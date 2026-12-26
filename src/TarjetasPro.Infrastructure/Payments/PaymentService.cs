@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using TarjetasPro.Application.Invitations;
 using Microsoft.Extensions.Configuration;
@@ -300,6 +301,8 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
             await ApplyPaidAsync(payment.Id, ct);
             await SaveDetailsAsync(payment.Id, ct);
         }
+        // Pagado pero nunca activado (la activación se cortó a medias): al volver a confirmar, se publica.
+        else if (payment.Status == PaymentStatus.Paid) await ApplyPaidAsync(payment.Id, ct, sendEmails: false);
 
         var status = await db.Payments.Where(p => p.Id == paymentId).Select(p => p.Status).FirstAsync(ct);
         return new(status, payment.CardId, payment.Product);
@@ -399,9 +402,12 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
                 .SetProperty(p => p.Status, PaymentStatus.Paid)
                 .SetProperty(p => p.PaidAt, now)
                 .SetProperty(p => p.PeriodEnd, end), ct);
-        if (claimed == 0) return;
-
-        await AssignReceiptAsync(paymentId, ct);
+        // Un pago que quedó «Pagado» sin activar nada se termina aquí; lo ya activado no se toca.
+        var recover = claimed == 0 && payment.Status == PaymentStatus.Paid && payment.Extra is null && (inv is not null
+            ? inv.PaidAt is null && inv.Status == InvitationStatus.Draft
+            : card!.PaidAt is null && card.Status == CardStatus.Draft);
+        if (claimed == 0 && !recover) return;
+        if (recover) sendEmails = false;
 
         // Los usos de un administrador no cuentan: no le gastan el cupo a los clientes.
         if (payment.CouponCode is { } used && !await IsAdminAsync(payment.UserId, ct))
@@ -416,6 +422,7 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
             inv.Status = InvitationStatus.Published;
             inv.UpdatedAt = now;
             await db.SaveChangesAsync(ct);
+            await AssignReceiptAsync(paymentId, ct);
             if (sendEmails) await notify.PaymentPaidAsync(paymentId, firstInv);
             return;
         }
@@ -429,6 +436,7 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
         if (card.Status != CardStatus.Suspended) card.Status = CardStatus.Published;
         card.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
+        await AssignReceiptAsync(paymentId, ct);
         if (sendEmails) await notify.PaymentPaidAsync(paymentId, firstPublish);
     }
 
@@ -455,6 +463,7 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
     /// <summary>Folio consecutivo del recibo. Si dos pagos coinciden, el índice único obliga a reintentar con el siguiente número.</summary>
     private async Task AssignReceiptAsync(Guid paymentId, CancellationToken ct)
     {
+        if (await db.Payments.AnyAsync(p => p.Id == paymentId && p.ReceiptNumber != null, ct)) return;
         for (var attempt = 0; attempt < 5; attempt++)
         {
             var next = (await db.Payments.MaxAsync(p => p.ReceiptNumber, ct) ?? 0) + 1;
@@ -463,7 +472,8 @@ public class PaymentService(AppDbContext db, IPaymentProvider provider, IOptions
                 await db.Payments.Where(p => p.Id == paymentId).ExecuteUpdateAsync(s => s.SetProperty(p => p.ReceiptNumber, next), ct);
                 break;
             }
-            catch (DbUpdateException) when (attempt < 4) { }
+            // ExecuteUpdateAsync no envuelve el error: el folio repetido llega como DbException del proveedor.
+            catch (Exception ex) when (attempt < 4 && ex is DbException or DbUpdateException) { }
         }
     }
 }
